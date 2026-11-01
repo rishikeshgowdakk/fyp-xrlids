@@ -183,7 +183,8 @@ def test_rf_inference_genuine():
     assert res.prediction in (0, 1)
     assert 0.0 <= res.attack_score <= 1.0
     assert 0.0 <= res.rf_score <= 1.0
-    assert res.inference_source in ("RANDOM_FOREST", "RF+LSTM_FUSION")
+    assert res.xgb_score is not None and 0.0 <= res.xgb_score <= 1.0
+    assert res.inference_source in ("XGBOOST", "RANDOM_FOREST")
 
 
 # 9. Deterministic rule detection

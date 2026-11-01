@@ -93,7 +93,7 @@ def test_end_to_end_scapy_pcap_to_safety_pipeline():
         # Model Inference
         res = inf_service.infer(features, session_key=host_ip, benchmark="cicids2017")
         assert 0.0 <= res.attack_score <= 1.0
-        assert res.inference_source in ("RANDOM_FOREST", "RF+LSTM_FUSION")
+        assert res.inference_source in ("XGBOOST", "RANDOM_FOREST", "RF+LSTM_FUSION")
 
         # TreeSHAP Explanation on Random Forest
         shap_res = explain_flow_prediction(features, benchmark="cicids2017")
@@ -173,7 +173,8 @@ def test_session_sequence_buffer_tracking_across_flows():
     # Flows -> verified inference without fake fusion
     for i in range(5):
         res = inf_service.infer(base_features, session_key=session_key, benchmark="cicids2017")
-        assert res.inference_source == "RANDOM_FOREST"
+        assert res.inference_source in ("XGBOOST", "RANDOM_FOREST")
+        assert res.xgb_score is not None
         assert res.lstm_score is None
         assert res.fusion_score is None
         assert res.sequence_length_available == i + 1

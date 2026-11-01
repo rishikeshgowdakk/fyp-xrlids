@@ -480,12 +480,22 @@ def load_dataset_population(
                     pd.NaT, index=pd.RangeIndex(len(cleaned.frame)), dtype="datetime64[ns]"
                 )
 
-            # Extract semantic fields & compute features
-            semantics, _ = extract_semantics(cleaned.frame, config.dataset, registry, strict=False)
-            feat_matrix, avail, unavail = compute_features(
-                semantics, feature_names, dataset=config.dataset, strict=False
-            )
-            feat_df = feat_matrix[avail].astype(np.float32)
+            # Extract semantic fields & compute features (supports R4..R20 via registry, and R30..R78 via enterprise_79col)
+            from xrlids.features.definitions import FEATURES as CANONICAL_20_FEATURES
+            from xrlids.features.enterprise_79col import FEATURE_SPEC_BY_NAME, extract_enterprise_features
+
+            if (
+                config.dataset in ("cicids2017", "cse_cic_ids2018")
+                and any(f not in CANONICAL_20_FEATURES for f in feature_names)
+                and all(f in FEATURE_SPEC_BY_NAME for f in feature_names)
+            ):
+                feat_df = extract_enterprise_features(cleaned.frame, config.dataset, feature_names)
+            else:
+                semantics, _ = extract_semantics(cleaned.frame, config.dataset, registry, strict=False)
+                feat_matrix, avail, unavail = compute_features(
+                    semantics, feature_names, dataset=config.dataset, strict=False
+                )
+                feat_df = feat_matrix[avail].astype(np.float32)
 
             # Filter non-finite (NaN / Inf)
             finite_mask = np.isfinite(feat_df.to_numpy(dtype=np.float32)).all(axis=1)

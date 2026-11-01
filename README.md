@@ -2,14 +2,14 @@
 
 **Explainable Reinforcement Learning-Based Intrusion Detection and Autonomous Response System**
 
-[![Tests](https://img.shields.io/badge/Tests-704%20Passed-brightgreen)](tests/)
+[![Tests](https://img.shields.io/badge/Tests-720%2B%20Passed-brightgreen)](tests/)
 [![Python](https://img.shields.io/badge/Python-3.12%20%7C%203.14-blue)](https://www.python.org/)
 [![License](https://img.shields.io/badge/License-Academic-lightgrey)](LICENSE)
-[![Architecture](https://img.shields.io/badge/Architecture-RF%20Operational%20%2B%20TreeSHAP%20%2B%20DQN%20Advisory-orange)](docs/architecture/SYSTEM_ARCHITECTURE.md)
+[![Architecture](https://img.shields.io/badge/Architecture-XGBoost%20Champion%20%2B%20RF%20Challenger%20%2B%20TreeSHAP%20%2B%20DQN-orange)](docs/architecture/SYSTEM_ARCHITECTURE.md)
 
 > **Operational Truth & Architecture Baseline:**
-> - **Operational Detector:** The documented real-time Scapy packet capture and PCAP streaming pipeline strictly uses the registered **Random Forest** model (`models/rf/`) as the sole operational ML detector.
-> - **Offline Research Baselines:** Pretrained PyTorch LSTM sequence models (`models/lstm/`, `EXP-P2-LSTM-VALID-001`), convex score fusion weights (`models/fusion/`), and XGBoost candidate models (`models/xgboost/`) are preserved strictly for offline comparative research and benchmarking. They are never invoked in the live packet path.
+> - **Enterprise 79-Column (`R78`) & Live (`R10`) Champion Detector:** Trained end-to-end across all 8 progressive feature rungs (`R4`, `R10`, `R15`, `R20`, `R30`, `R45`, `R60`, `R78` — up to all **79 columns**: 78 predictive CICFlowMeter features + 1 `Label` column) on **100% of the clean populations** of **CIC-IDS2017** (`1,775,411` flows) and **CSE-CIC-IDS2018** (`4,145,235` flows). **XGBoost (`models/xgboost/`)** is promoted as the **Primary Production Champion** (`99.89%` accuracy / `0.9970` F1 / `0.04%` FPR on CIC-IDS2017 `R78`; `98.97%` accuracy / `0.9678` F1 / `0.02%` FPR on CSE-CIC-IDS2018 `R78`; `98.30%` accuracy / `0.9553` F1 on live `R10`), with **Random Forest (`models/rf/`)** retained as the **Audit Challenger** (`99.85%` on CIC-IDS2017 `R78`, `98.64%` on CSE-CIC-IDS2018 `R78`).
+> - **Decommissioned Legacy Sequence Fusion:** Legacy LSTM and convex score-fusion paths have been formally retired due to zero sequential order gain on tabular flow exports and cold-start window blindness.
 > - **Mode Distinction:** LIVE, PCAP, SAMPLE, and RESEARCH modes are explicitly separated across the backend and dashboards. Research benchmark results are never presented as live detection results.
 
 ---
@@ -39,12 +39,14 @@
 
 | Document | What it covers |
 |---|---|
+| [Enterprise 79-Column ML Lifecycle](docs/ENTERPRISE_79COL_ML_LIFECYCLE.md) | Full-population (`R4` $\to$ `R78`, 79 columns) Palo Alto / CrowdStrike-grade ML training & progression |
+| [Enterprise 79-Column Practical Audit](docs/ENTERPRISE_79COL_AUDIT_REPORT.md) | 178-check independent forensic & code-level authenticity audit of all 32 trained models |
 | [System Architecture](docs/architecture/SYSTEM_ARCHITECTURE.md) | Authoritative operational pipeline, data flows, and safety boundaries |
 | [Implementation Status](docs/IMPLEMENTATION_STATUS.md) | 21-component master status scorecard and verification evidence |
-| [Comprehensive Test Report](docs/TEST_REPORT.md) | Authoritative test suite progression (493 to 658 tests) and coverage |
-| [Model Selection](docs/MODEL_SELECTION.md) | Formal champion selections across all 8 ML and RL categories |
-| [Feature Engineering Study](docs/FEATURE_ENGINEERING_STUDY.md) | Empirical evaluation across five feature rungs ($R_4 \to R_{30}$) and 3 datasets |
-| [XGBoost vs Random Forest](docs/RF_VS_XGBOOST.md) | Reconciled empirical cross-dataset comparison and latency analysis |
+| [Comprehensive Test Report](docs/TEST_REPORT.md) | Authoritative test suite progression and coverage |
+| [Model Selection](docs/MODEL_SELECTION.md) | Formal champion selections across all ML and RL categories |
+| [Feature Engineering Study](docs/FEATURE_ENGINEERING_STUDY.md) | Empirical evaluation across progressive feature rungs ($R_4 \to R_{78}$) |
+| [XGBoost vs Random Forest](docs/WHY_XGBOOST.md) | Reconciled empirical cross-dataset comparison and latency analysis |
 | [Autonomous Response Validation](docs/AUTONOMOUS_RESPONSE_VALIDATION.md) | DQN audit, 6D causal state vector, and closed-loop transition verification |
 | [Final Engineering Acceptance](docs/FINAL_ENGINEERING_ACCEPTANCE.md) | Definitive technical acceptance audit, safety rules, and execution evidence |
 | [Exhibition & Viva Guide](docs/academic/VIVA_PREPARATION.md) | 15 detailed questions and answers for academic project defense |

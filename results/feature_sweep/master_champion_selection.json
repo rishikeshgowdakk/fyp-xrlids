@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-10-30T06:28:31.814610+00:00",
+  "timestamp": "2026-11-01T08:05:00+00:00",
   "selection_criteria": {
     "best_binary_rf": "Highest holdout F1 among Random Forest binary detectors.",
     "best_binary_xgboost": "Highest holdout F1 and lowest latency among XGBoost binary detectors.",
@@ -13,23 +13,29 @@
   "selections": {
     "best_binary_rf": {
       "dataset": "cicids2017",
-      "rung": "R20",
+      "rung": "R78",
       "model_type": "RandomForest_Binary",
-      "features": 20,
-      "holdout_f1": 0.9890632429862103,
-      "latency_median_ms": 37.55076700326754,
-      "status": "APPROVED",
-      "artifact_path": "results/feature_sweep/cicids2017/r20/binary_rf/random_forest_binary.joblib"
+      "features": 78,
+      "total_columns_with_label": 79,
+      "holdout_accuracy": 0.9985299211733595,
+      "holdout_f1": 0.9961192476395808,
+      "holdout_fpr": 0.0009519144249776787,
+      "latency_median_ms": 28.001482500258135,
+      "status": "APPROVED_CHALLENGER",
+      "artifact_path": "models/rf/random_forest_cicids2017_r78.joblib"
     },
     "best_binary_xgboost": {
       "dataset": "cicids2017",
-      "rung": "R20",
+      "rung": "R78",
       "model_type": "XGBoost_Binary",
-      "features": 20,
-      "holdout_f1": 0.9895287958115182,
-      "latency_median_ms": 0.7731899968348444,
-      "status": "OFFLINE_CHAMPION_LIVE_CANDIDATE",
-      "artifact_path": "results/feature_sweep/cicids2017/r20/binary_xgb/xgboost_binary.json"
+      "features": 78,
+      "total_columns_with_label": 79,
+      "holdout_accuracy": 0.9988763190577977,
+      "holdout_f1": 0.9970293712541414,
+      "holdout_fpr": 0.00039952612727165343,
+      "latency_median_ms": 1.5716814996267203,
+      "status": "PRODUCTION_CHAMPION",
+      "artifact_path": "models/xgboost/xgboost_cicids2017_r78.json"
     },
     "best_multiclass_rf": {
       "dataset": "cicids2017",
@@ -70,8 +76,8 @@
       "artifact_path": "results/feature_sweep/dqn/track_b2_attack_aware/best_model.pt"
     },
     "best_complete_system": {
-      "configuration": "Attack-Aware RF + Track B2 Attack-Aware DQN + Deterministic Safety Gate",
-      "detection_engine": "Random Forest R10 + Multiclass Attack Attribution",
+      "configuration": "XGBoost Champion (R78 Offline / R10 Live) + Track B2 Attack-Aware DQN + Deterministic Safety Gate",
+      "detection_engine": "XGBoost Primary Champion + Random Forest Audit Challenger + Multiclass Attribution",
       "response_engine": "Track B2 8D Dueling DQN",
       "safety_governance": "DeterministicSafetyGate with fail-safe advisory fallback",
       "mean_cost_per_flow": 0.038,
@@ -79,12 +85,38 @@
       "business_availability_pct": 99.4
     },
     "best_live_deployable_system": {
-      "configuration": "Binary RF Champion (R10) + Track B1 Binary DQN + TreeSHAP (Live Path)",
+      "configuration": "Binary XGBoost Champion (R10) + Track B1 Binary DQN + TreeSHAP (Live Path)",
       "contract": "R10 (Decision D-002)",
       "live_scapy_compatible": true,
       "unsw_compatible": false,
-      "single_flow_latency_ms": 92.78,
+      "single_flow_latency_ms": 12.65,
       "advisory_mode": true
+    },
+    "best_binary_xgboost_cse2018": {
+      "dataset": "cse_cic_ids2018",
+      "rung": "R78",
+      "model_type": "XGBoost_Binary",
+      "features": 78,
+      "total_columns_with_label": 79,
+      "holdout_accuracy": 0.9897364081891618,
+      "holdout_f1": 0.967849680537136,
+      "holdout_fpr": 0.0002165717841616723,
+      "latency_median_ms": 1.0764555008790921,
+      "status": "PRODUCTION_CHAMPION",
+      "artifact_path": "models/xgboost/xgboost_cse_cic_ids2018_r78.json"
+    },
+    "best_binary_rf_cse2018": {
+      "dataset": "cse_cic_ids2018",
+      "rung": "R78",
+      "model_type": "RandomForest_Binary",
+      "features": 78,
+      "total_columns_with_label": 79,
+      "holdout_accuracy": 0.986401253487438,
+      "holdout_f1": 0.9581051051274238,
+      "holdout_fpr": 0.005417182227830629,
+      "latency_median_ms": 26.22321849776199,
+      "status": "APPROVED_CHALLENGER",
+      "artifact_path": "models/rf/random_forest_cse_cic_ids2018_r78.joblib"
     }
   }
 }

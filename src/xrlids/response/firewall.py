@@ -150,10 +150,13 @@ class LabFirewallManager:
 
     # ------------------------------------------------ Operator Enablement Controls
     def enable_enforcement(self, operator_token: str = "OPERATOR_AUTHORIZED") -> bool:
-        """Explicitly enable live firewall enforcement. Requires operator token."""
+        """Explicitly enable live firewall enforcement. Requires a valid operator token."""
+        expected_token = os.environ.get("XRLIDS_OPERATOR_TOKEN", "OPERATOR_AUTHORIZED")
+        if not operator_token or not isinstance(operator_token, str) or operator_token.strip() != expected_token:
+            raise ValueError("Invalid or unauthorized operator token for firewall enforcement enablement.")
         with self._lock:
             self.enforcement_enabled = True
-            logger.warning("OPERATOR ENABLEMENT: Live firewall enforcement ACTIVATED (token: %s)", operator_token)
+            logger.warning("OPERATOR ENABLEMENT: Live firewall enforcement ACTIVATED (token verified)")
             return True
 
     def disable_enforcement(self) -> bool:

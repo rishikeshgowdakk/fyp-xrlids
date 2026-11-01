@@ -98,3 +98,36 @@ def test_unified_inference_feature_validation(sample_r10_features):
     bad_val["syn_count"] = float("nan")
     with pytest.raises(ValueError, match="invalid value"):
         service.infer(bad_val, session_key="s2")
+
+
+def test_unified_inference_service_r78_champion():
+    """Verify Enterprise 79-column (R78) inference executes XGBoost champion and RF challenger."""
+    from xrlids.features.enterprise_79col import ENTERPRISE_78_FEATURES
+    from xrlids.models.manager import ModelManager
+
+    r78_features = {col: 1.0 for col in ENTERPRISE_78_FEATURES}
+    r78_features["flow_duration_ms"] = 500.0
+    r78_features["total_fwd_packets"] = 4.0
+    r78_features["total_bwd_packets"] = 4.0
+
+    service = UnifiedInferenceService()
+    res = service.infer(
+        features=r78_features,
+        session_key="r78_session",
+        benchmark="cicids2017",
+        contract="R78",
+    )
+    assert res.feature_contract == "R78"
+    assert res.inference_source == "XGBOOST"
+    assert res.xgb_score is not None
+    assert 0.0 <= res.xgb_score <= 1.0
+    assert 0.0 <= res.rf_score <= 1.0
+    assert res.xgb_model_id == "xgboost_cicids2017_r78.json"
+    assert res.rf_model_id == "random_forest_cicids2017_r78.joblib"
+
+    mgr = ModelManager(feature_contract="R78", dataset="cicids2017")
+    flow_res = mgr.predict_flow(r78_features, flow_id="r78-flow-1")
+    assert flow_res.model_type == "xgboost"
+    assert flow_res.feature_contract == "R78"
+    assert 0.0 <= flow_res.attack_score <= 1.0
+

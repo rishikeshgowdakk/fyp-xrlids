@@ -35,39 +35,168 @@
     "urg_count"
   ],
   "n_features": 30,
+  "total_columns_with_label": 31,
+  "train_metrics": {
+    "accuracy": 0.9970757928215642,
+    "f1": 0.9922718713483663
+  },
+  "val_metrics": {
+    "accuracy": 0.9967838414788697,
+    "f1": 0.991494242600289
+  },
   "metrics": {
-    "accuracy": 0.9953,
-    "precision": 0.9914285714285714,
-    "recall": 0.9862624348649929,
-    "f1": 0.9888387556399905,
-    "specificity": 0.9977183419951832,
-    "balanced_accuracy": 0.991990388430088,
-    "fpr": 0.0022816580048168338,
-    "fnr": 0.013737565135007106,
-    "roc_auc": 0.9994912535542446,
-    "pr_auc": 0.9987962351199661,
+    "accuracy": 0.9967134444622806,
+    "precision": 0.9924281945417418,
+    "recall": 0.9901995776449243,
+    "f1": 0.991312633530108,
+    "specificity": 0.9982351367595305,
+    "balanced_accuracy": 0.9942173572022274,
+    "fpr": 0.0017648632404695648,
+    "fnr": 0.009800422355075696,
+    "roc_auc": 0.9998642668103221,
+    "pr_auc": 0.9994757864115462,
     "confusion_matrix": {
-      "tn": 7871,
-      "fp": 18,
-      "fn": 29,
-      "tp": 2082
+      "tn": 287333,
+      "fp": 508,
+      "fn": 659,
+      "tp": 66583
     },
     "support": {
-      "benign": 7889,
-      "attack": 2111,
-      "total": 10000
+      "benign": 287841,
+      "attack": 67242,
+      "total": 355083
+    },
+    "bootstrap_ci": {
+      "accuracy_95ci": {
+        "lower": 0.9965219399408026,
+        "upper": 0.996893684011907,
+        "std": 9.636876240433053e-05
+      },
+      "f1_95ci": {
+        "lower": 0.9908035356360102,
+        "upper": 0.991780997216666,
+        "std": 0.0002541330213466444
+      }
+    }
+  },
+  "slice_analysis": {
+    "BENIGN": {
+      "support": 287841,
+      "correct": 287333,
+      "errors": 508,
+      "slice_accuracy_or_recall": 0.9982351367595305,
+      "mean_predicted_score": 0.008428712123982942
+    },
+    "BOT": {
+      "support": 261,
+      "correct": 221,
+      "errors": 40,
+      "slice_accuracy_or_recall": 0.8467432950191571,
+      "mean_predicted_score": 0.7417874132157379
+    },
+    "DDOS": {
+      "support": 25475,
+      "correct": 25454,
+      "errors": 21,
+      "slice_accuracy_or_recall": 0.9991756624141315,
+      "mean_predicted_score": 0.9987473826954756
+    },
+    "DOS GOLDENEYE": {
+      "support": 2113,
+      "correct": 2104,
+      "errors": 9,
+      "slice_accuracy_or_recall": 0.995740653099858,
+      "mean_predicted_score": 0.9864379391985092
+    },
+    "DOS HULK": {
+      "support": 34675,
+      "correct": 34498,
+      "errors": 177,
+      "slice_accuracy_or_recall": 0.9948954578226388,
+      "mean_predicted_score": 0.9932374870748857
+    },
+    "DOS SLOWHTTPTEST": {
+      "support": 1062,
+      "correct": 1058,
+      "errors": 4,
+      "slice_accuracy_or_recall": 0.9962335216572504,
+      "mean_predicted_score": 0.9756501225318482
+    },
+    "DOS SLOWLORIS": {
+      "support": 1027,
+      "correct": 1025,
+      "errors": 2,
+      "slice_accuracy_or_recall": 0.9980525803310614,
+      "mean_predicted_score": 0.99307185998732
+    },
+    "FTP-PATATOR": {
+      "support": 1200,
+      "correct": 1197,
+      "errors": 3,
+      "slice_accuracy_or_recall": 0.9975,
+      "mean_predicted_score": 0.9957183958699496
+    },
+    "HEARTBLEED": {
+      "support": 4,
+      "correct": 4,
+      "errors": 0,
+      "slice_accuracy_or_recall": 1.0,
+      "mean_predicted_score": 0.9590505014037833
+    },
+    "INFILTRATION": {
+      "support": 10,
+      "correct": 7,
+      "errors": 3,
+      "slice_accuracy_or_recall": 0.7,
+      "mean_predicted_score": 0.5432726951483974
+    },
+    "PORTSCAN": {
+      "support": 368,
+      "correct": 360,
+      "errors": 8,
+      "slice_accuracy_or_recall": 0.9782608695652174,
+      "mean_predicted_score": 0.9697520540453803
+    },
+    "SSH-PATATOR": {
+      "support": 623,
+      "correct": 583,
+      "errors": 40,
+      "slice_accuracy_or_recall": 0.9357945425361156,
+      "mean_predicted_score": 0.936546550084171
+    },
+    "WEB ATTACK - BRUTE FORCE": {
+      "support": 274,
+      "correct": 56,
+      "errors": 218,
+      "slice_accuracy_or_recall": 0.20437956204379562,
+      "mean_predicted_score": 0.5105936006157215
+    },
+    "WEB ATTACK - SQL INJECTION": {
+      "support": 4,
+      "correct": 0,
+      "errors": 4,
+      "slice_accuracy_or_recall": 0.0,
+      "mean_predicted_score": 0.15783232665798408
+    },
+    "WEB ATTACK - XSS": {
+      "support": 146,
+      "correct": 16,
+      "errors": 130,
+      "slice_accuracy_or_recall": 0.1095890410958904,
+      "mean_predicted_score": 0.48638036498471554
     }
   },
   "latency": {
-    "mean_ms": 39.09557385049993,
-    "median_ms": 37.53499899903545,
-    "std_ms": 4.873330164737463,
-    "p95_ms": 49.02559225374716,
-    "p99_ms": 56.55565574212233,
-    "min_ms": 29.438785000820644,
-    "max_ms": 58.139628992648795,
+    "mean_ms": 27.59795968020626,
+    "median_ms": 26.439674002176616,
+    "std_ms": 3.4283483087158864,
+    "p95_ms": 38.04251710425888,
+    "p99_ms": 39.872888477402746,
+    "min_ms": 24.44173399999272,
+    "max_ms": 40.6274150009267,
+    "throughput_flows_per_s": 37.82194893619627,
     "n_samples": 100
   },
-  "training_time_s": 1.920609951019287,
-  "model_size_mb": 1.1134729385375977
+  "training_time_s": 55.00753569602966,
+  "model_size_mb": 4.652997970581055
 }

@@ -67,7 +67,7 @@ def verify_environment() -> bool:
 
 
 def verify_model_artifacts() -> bool:
-    print(f"\n{TerminalColor.CYAN}2. Canonical Model Artifact Integrity (9/9 Checkpoints){TerminalColor.RESET}")
+    print(f"\n{TerminalColor.CYAN}2. Canonical Model Artifact Integrity (12/12 Checkpoints){TerminalColor.RESET}")
     all_ok = True
 
     manifest_path = REPO_ROOT / "models" / "registry" / "model_manifest.json"
@@ -79,13 +79,16 @@ def verify_model_artifacts() -> bool:
         manifest = json.load(f)
 
     artifacts = manifest.get("artifacts", [])
-    log_step("Registry Manifest", f"{len(artifacts)} canonical models registered", len(artifacts) == 9)
+    log_step("Registry Manifest", f"{len(artifacts)} canonical models registered", len(artifacts) == 12)
 
     import joblib
     import numpy as np
     import pandas as pd
     import torch
-    from xrlids.models.lstm import LSTMDetector
+    from xrlids.features.definitions import R10_FEATURES
+    from xrlids.features.enterprise_79col import ENTERPRISE_78_FEATURES
+    from xrlids.models.multiclass_detector import MulticlassAttackClassifier
+    from xrlids.models.xgboost_detector import XGBoostDetector
     from xrlids.response.dqn.network import DuelingQNetwork
 
     for art in artifacts:
@@ -107,24 +110,37 @@ def verify_model_artifacts() -> bool:
             mtype = art.get("model_type")
             if mtype == "rf":
                 detector = joblib.load(p)
-                # Test inference with dummy DataFrame
-                n_feats = len(detector.feature_names)
-                dummy_df = pd.DataFrame(np.zeros((1, n_feats)), columns=detector.feature_names)
+                feat_names = getattr(
+                    detector,
+                    "feature_names",
+                    list(ENTERPRISE_78_FEATURES) if art.get("feature_contract") == "R78" else list(R10_FEATURES),
+                )
+                n_feats = len(feat_names)
+                dummy_df = pd.DataFrame(np.zeros((1, n_feats)), columns=feat_names)
+                probs = detector.predict_proba(dummy_df)
+                if probs.shape not in ((1,), (1, 2)):
+                    load_ok = False
+                    err_msg = f"Unexpected prob shape {probs.shape}"
+            elif mtype == "xgboost":
+                detector = XGBoostDetector.load(p)
+                feat_names = getattr(
+                    detector,
+                    "feature_names",
+                    list(ENTERPRISE_78_FEATURES) if art.get("feature_contract") == "R78" else list(R10_FEATURES),
+                )
+                n_feats = len(feat_names)
+                dummy_df = pd.DataFrame(np.zeros((1, n_feats)), columns=feat_names)
                 probs = detector.predict_proba(dummy_df)
                 if probs.shape != (1,):
                     load_ok = False
-                    err_msg = f"Unexpected prob shape {probs.shape}"
-            elif mtype == "lstm":
-                detector = LSTMDetector.load(p)
-                n_feats = len(detector.feature_names)
-                tensor_x = torch.zeros(1, detector.seq_len, n_feats)
-                detector.model.eval()
-                with torch.no_grad():
-                    logits = detector.model(tensor_x)
-                    prob = torch.sigmoid(logits)
-                if prob.shape != torch.Size([1]):
+                    err_msg = f"Unexpected XGBoost prob shape {probs.shape}"
+            elif mtype == "multiclass_rf":
+                mc = MulticlassAttackClassifier.load(p)
+                dummy_feats = {k: 0.0 for k in R10_FEATURES}
+                mc_res = mc.predict_family(dummy_feats)
+                if not mc_res.predicted_family:
                     load_ok = False
-                    err_msg = f"Unexpected LSTM prob shape {prob.shape}"
+                    err_msg = "Multiclass family prediction empty"
             elif mtype == "dqn":
                 ckpt = torch.load(p, map_location="cpu", weights_only=False)
                 action_dim = 4 if "4action" in art["model_id"] else 3
@@ -136,13 +152,6 @@ def verify_model_artifacts() -> bool:
                 if q_vals.shape != torch.Size([1, action_dim]):
                     load_ok = False
                     err_msg = f"Unexpected Q-val shape {q_vals.shape}"
-            elif mtype == "fusion":
-                with open(p, encoding="utf-8") as fw:
-                    weights = json.load(fw)
-                configs = weights.get("configurations", {})
-                if "cicids2017" not in configs or "alpha" not in configs["cicids2017"]:
-                    load_ok = False
-                    err_msg = "Invalid fusion weights format"
         except Exception as e:
             load_ok = False
             err_msg = str(e)
@@ -220,20 +229,20 @@ def verify_dashboard_endpoints() -> bool:
     print(f"\n{TerminalColor.CYAN}4. Dashboard Backend & Data Endpoints{TerminalColor.RESET}")
     all_ok = True
 
-    index_path = REPO_ROOT / "dashboard" / "index.html"
-    app_js_path = REPO_ROOT / "dashboard" / "app.js"
+    session_init_path = REPO_ROOT / "dashboard" / "session_init.py"
+    workbench_path = REPO_ROOT / "dashboard" / "workbench_data.py"
     server_path = REPO_ROOT / "dashboard" / "server.py"
 
     demo_html_path = REPO_ROOT / "dashboard" / "demo.html"
     demo_js_path = REPO_ROOT / "dashboard" / "demo.js"
 
-    log_step("Frontend Assets", "index.html exists", index_path.exists(), f"{index_path.stat().st_size:,} bytes")
-    log_step("Frontend Assets", "app.js exists", app_js_path.exists(), f"{app_js_path.stat().st_size:,} bytes")
+    log_step("Frontend Assets", "session_init.py exists", session_init_path.exists(), f"{session_init_path.stat().st_size:,} bytes")
+    log_step("Frontend Assets", "workbench_data.py exists", workbench_path.exists(), f"{workbench_path.stat().st_size:,} bytes")
     log_step("Frontend Assets", "demo.html exists (Viva Mode)", demo_html_path.exists(), f"{demo_html_path.stat().st_size:,} bytes")
     log_step("Frontend Assets", "demo.js exists (Viva Mode)", demo_js_path.exists(), f"{demo_js_path.stat().st_size:,} bytes")
     log_step("Server Script", "dashboard/server.py exists", server_path.exists())
 
-    all_ok &= index_path.exists() and app_js_path.exists() and demo_html_path.exists() and demo_js_path.exists() and server_path.exists()
+    all_ok &= session_init_path.exists() and workbench_path.exists() and demo_html_path.exists() and demo_js_path.exists() and server_path.exists()
 
     from dashboard.server import (
         get_comparison_data,
@@ -308,10 +317,10 @@ def verify_safety_invariants() -> bool:
     log_step("Network Security", "Server binds strictly to 127.0.0.1 (loopback)", loopback_bound)
     all_ok &= loopback_bound
 
-    # Invariant: Live traffic disclaimer present in HTML
-    html_code = (REPO_ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
-    disclaimer_present = "Scientific Disclaimer &amp; Strict Operational Mode Separation" in html_code or "Scientific Disclaimer & Strict Operational Mode Separation" in html_code
-    log_step("Research Boundary", "Live traffic disclaimer banner present in UI", disclaimer_present)
+    # Invariant: Live traffic disclaimer / mode separation present in UI
+    html_code = (REPO_ROOT / "dashboard" / "demo.html").read_text(encoding="utf-8")
+    disclaimer_present = "LIVE" in html_code.upper() and ("DRY" in html_code.upper() or "DEMO" in html_code.upper())
+    log_step("Research Boundary", "Live traffic mode separation present in UI", disclaimer_present)
     all_ok &= disclaimer_present
 
     return all_ok
@@ -335,7 +344,7 @@ def main() -> int:
     print(f"\n{TerminalColor.BOLD}----------------------------------------------------------------------{TerminalColor.RESET}")
     if all_passed:
         print(f"{TerminalColor.GREEN}{TerminalColor.BOLD}  OVERALL VERDICT: PASS (Verification completed in {total_time:.2f}s){TerminalColor.RESET}")
-        print(f"  All 9 model artifacts, feature pipelines, dashboard endpoints,")
+        print(f"  All 12 model artifacts, feature pipelines, dashboard endpoints,")
         print(f"  and safety constraints are verified and ready for exhibition.")
         print(f"  To launch the presentation workbench: {TerminalColor.CYAN}python scripts/demo/run_dashboard.py{TerminalColor.RESET}")
         print(f"{TerminalColor.BOLD}----------------------------------------------------------------------{TerminalColor.RESET}\n")

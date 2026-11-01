@@ -68,7 +68,7 @@ class RandomForestDetector:
         n_workers = self.params.get("n_jobs", 1)
         logger.info("Fitting RandomForest with n_jobs=%d workers", n_workers)
         self.model = RandomForestClassifier(**self.params)
-        self.model.fit(X.to_numpy(dtype=float), y.to_numpy(dtype=int))
+        self.model.fit(X.to_numpy(dtype=np.float32, copy=False), y.to_numpy(dtype=int, copy=False))
         self.n_train_rows = int(len(X))
         logger.info("RF fitted rows=%d features=%d n_jobs=%d", self.n_train_rows, len(self.feature_names), n_workers)
         return self
@@ -86,7 +86,7 @@ class RandomForestDetector:
                 "feature order/name mismatch between training and inference:\n"
                 f"expected={self.feature_names}\ngot={list(X.columns)}"
             )
-        return model.predict_proba(X.to_numpy(dtype=float))[:, 1]
+        return model.predict_proba(X.to_numpy(dtype=np.float32, copy=False))[:, 1]
 
     def predict(self, X: pd.DataFrame, threshold: float = 0.5) -> np.ndarray:
         """Hard labels at an explicit threshold (default 0.5, not a research choice)."""

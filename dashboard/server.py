@@ -876,11 +876,16 @@ class LiveSession:
                             else ("RF+LSTM_FUSION" if f.get("fusion_score") is not None else "RF")
                         ),
                         "rf_score": f.get("rf_score"),
+                        "xgb_score": f.get("xgb_score"),
                         "lstm_score": f.get("lstm_score"),
                         "fusion_score": f.get("fusion_score"),
                         "attack_score": f.get("attack_score", 0.0),
                         "rule_matches": f.get("rule_matches", []),
-                        "model_used": "RandomForest_CICIDS2017",
+                        "model_used": f.get("model_name") or (
+                            "XGBoost_CICIDS2017"
+                            if f.get("detection_source") in ("XGB", "XGBOOST") or f.get("xgb_score") is not None
+                            else "RandomForest_CICIDS2017"
+                        ),
                         "timestamp": f.get("timestamp", ""),
                         "src_endpoint": f.get("src_endpoint", ""),
                         "dst_endpoint": f.get("dst_endpoint", ""),

@@ -1,24 +1,33 @@
 {
-  "track": "Track_B2_Attack_Aware_DQN",
-  "input_dim": 8,
-  "total_flows": 25000,
-  "total_cost": 90507.2,
-  "mean_cost_per_flow": 3.620288,
-  "attack_containment_rate_pct": 98.6604152712659,
-  "false_quarantine_rate_pct": 1.5203937429949808,
-  "business_availability_score_pct": 96.7058135568442,
-  "action_chattering_index": 0.31613264530581225,
-  "mitigation_delay_steps": 0.6712141882673943,
+  "total_flows_evaluated": 142346,
+  "benign_flows": 116418,
+  "attack_flows": 25928,
+  "benign_auto_cleared_count": 113761,
+  "benign_auto_clearance_rate_pct": 97.72,
+  "benign_false_alert_count": 2098,
+  "benign_false_containment_count": 559,
+  "attack_auto_contained_count": 11055,
+  "attack_auto_containment_rate_pct": 42.64,
+  "attack_escalated_to_l2_alert_count": 14290,
+  "attack_total_caught_or_contained_pct": 97.75,
+  "attack_missed_count": 583,
+  "l1_soc_autonomous_resolution_rate_pct": 87.68,
+  "l1_human_review_queue_count": 16947,
+  "l1_workload_reduction_pct": 88.09,
+  "false_quarantine_rate_pct": 0.3006,
+  "business_availability_score_pct": 97.72,
+  "mean_cost_per_flow": 2.7633,
+  "action_chattering_index": 0.1119,
+  "mitigation_delay_steps": 28.65,
   "action_counts": {
-    "ALLOW": 19859,
-    "ALERT": 104,
-    "RATE_LIMIT": 4513,
-    "ISOLATE": 524
+    "ALLOW": 114344,
+    "ALERT": 16388,
+    "RATE_LIMIT": 5078,
+    "ISOLATE": 6536
   },
-  "override_counts": {
-    "BLAST_RADIUS_CIRCUIT_BREAKER": 2
+  "safety_override_counts": {
+    "BLAST_RADIUS_CIRCUIT_BREAKER": 13773
   },
-  "contained_attacks": 4419,
-  "uncontained_attacks": 60,
-  "training_time_seconds": 53.54793906211853
+  "training_time_seconds": 301.13,
+  "selected_step": 25000
 }

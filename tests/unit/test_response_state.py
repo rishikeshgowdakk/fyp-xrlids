@@ -120,23 +120,26 @@ def test_dqn_service_get_q_values_6d_contract():
 
 
 def test_dashboard_dqn_state_labels_contract():
-    """Verify that page 06_DQN_Response_Policy.py strictly matches the 6D StateBuilder contract."""
+    """Verify that dashboard workbench contract strictly matches the 6D StateBuilder contract."""
     from pathlib import Path
-    page_path = Path(__file__).resolve().parents[2] / "dashboard" / "pages" / "06_DQN_Response_Policy.py"
-    assert page_path.exists(), "Page 06_DQN_Response_Policy.py must exist"
+    import sys
+    repo_root = str(Path(__file__).resolve().parents[2])
+    if repo_root not in sys.path:
+        sys.path.insert(0, repo_root)
 
-    content = page_path.read_text(encoding="utf-8")
+    from dashboard.workbench_data import get_response_benchmark_data
+    bench = get_response_benchmark_data()
+    contract_desc = bench.get("response_semantics", {}).get("dqn_state_contract", "")
+    assert "[S_t, ΔS_t, N_alert, a_(t-1), c_t, v_t]" in contract_desc
 
-    # Verify correct dimensions exist in labels
-    assert "Current Attack Score" in content
-    assert "Score Trajectory" in content
-    assert "Rolling Alert Density" in content
-    assert "Previous Action" in content or "Previous Enforced Action" in content
-    assert "Remaining Cooldown Fraction" in content or "Cooldown Fraction" in content
-    assert "Normalized Volumetric Scale" in content or "Volumetric Scale" in content
-
-    # Verify incorrect old semantics are NOT present
-    assert "Critical Host Invariant" not in content
-    assert "Vulnerability Exposure" not in content
-    assert "Vulnerability Rating" not in content
+    builder = StateBuilder()
+    # Verify 6D dimension output
+    vec = builder.build_state(0.85, 1000.0)
+    assert vec.shape == (6,)
+    assert 0.0 <= vec[0] <= 1.0
+    assert -1.0 <= vec[1] <= 1.0
+    assert 0.0 <= vec[2] <= 1.0
+    assert 0.0 <= vec[3] <= 1.0
+    assert 0.0 <= vec[4] <= 1.0
+    assert 0.0 <= vec[5] <= 1.0
 

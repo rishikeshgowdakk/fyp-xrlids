@@ -34,13 +34,17 @@ BENCHMARK_REGISTRY: dict[str, dict[str, Any]] = {
         "test_population_aligned": 355833,
         "dropped_boundary_flows": 32,
         "dropped_boundary_derivation": "8 capture files * (T-1) boundary flows for T=5; all 32 dropped flows are benign baseline flows.",
-        "accuracy_rf": "97.89%",
-        "f1_rf": "0.9515",
-        "accuracy_xgb": "98.92%",
-        "f1_xgb": "0.9585",
-        "accuracy_fusion": "98.92%",
-        "f1_fusion": "0.9585",
-        "role": "Primary flagship; Dueling DQN autonomous response policy evaluated on these flow states.",
+        "accuracy_rf": "98.15%",
+        "f1_rf": "0.9512",
+        "accuracy_xgb": "98.30%",
+        "f1_xgb": "0.9553",
+        "accuracy_rf_r78": "99.85%",
+        "f1_rf_r78": "0.9961",
+        "accuracy_xgb_r78": "99.89%",
+        "f1_xgb_r78": "0.9970",
+        "accuracy_fusion": "99.89%",
+        "f1_fusion": "0.9970",
+        "role": "Primary flagship; XGBoost Champion (99.89% R78 / 98.30% R10) + Dueling DQN autonomous response policy.",
         "description": "Enterprise lab benchmark containing Friday DDoS, Wednesday DoS (Hulk/Slowloris), and PortScan attacks.",
     },
     "cse2018": {
@@ -53,13 +57,17 @@ BENCHMARK_REGISTRY: dict[str, dict[str, Any]] = {
         "test_population_aligned": 1662419,
         "dropped_boundary_flows": 40,
         "dropped_boundary_derivation": "10 capture files * (T-1) boundary flows for T=5; exactly 40 boundary flows excluded across 10 files (1,662,459 -> 1,662,419 sequence-aligned flows).",
-        "accuracy_rf": "95.83%",
-        "f1_rf": "0.8284",
-        "accuracy_xgb": "98.17%",
-        "f1_xgb": "0.9164",
-        "accuracy_fusion": "98.17%",
-        "f1_fusion": "0.9164",
-        "role": "Large-scale AWS enterprise cloud testbed; 16M raw flows evaluated with Policy A deduplication.",
+        "accuracy_rf": "97.23%",
+        "f1_rf": "0.8861",
+        "accuracy_xgb": "95.02%",
+        "f1_xgb": "0.8383",
+        "accuracy_rf_r78": "98.64%",
+        "f1_rf_r78": "0.9581",
+        "accuracy_xgb_r78": "98.97%",
+        "f1_xgb_r78": "0.9678",
+        "accuracy_fusion": "98.97%",
+        "f1_fusion": "0.9678",
+        "role": "Large-scale AWS enterprise cloud testbed; XGBoost R78 Champion achieves 98.97% accuracy (0.02% FPR) across 4.145M clean flows.",
         "description": "Amazon AWS infrastructure with 500 victim servers and diverse attack fleets.",
     },
     "unswnb15": {
@@ -337,6 +345,32 @@ def get_overview_data() -> dict[str, Any]:
     except Exception:
         pass
 
+    enterprise_sweep: dict[str, Any] = {}
+    sweep_path = REPO_ROOT / "results" / "feature_sweep" / "feature_sweep_master_summary.json"
+    if sweep_path.exists():
+        try:
+            sweep_raw = json.loads(sweep_path.read_text(encoding="utf-8"))
+            for ds_id, ds_data in sweep_raw.get("datasets", {}).items():
+                rungs_out = {}
+                for r_name, r_data in ds_data.get("rungs", {}).items():
+                    if not r_data.get("feasible", False):
+                        continue
+                    rungs_out[r_name] = {
+                        "n_features": r_data.get("n_features"),
+                        "total_columns_with_label": r_data.get("total_columns_with_label"),
+                        "rf_accuracy": r_data.get("binary_rf", {}).get("accuracy"),
+                        "rf_f1": r_data.get("binary_rf", {}).get("f1"),
+                        "rf_fpr": r_data.get("binary_rf", {}).get("fpr"),
+                        "rf_latency_ms": r_data.get("binary_rf", {}).get("latency_median_ms"),
+                        "xgb_accuracy": r_data.get("binary_xgb", {}).get("accuracy"),
+                        "xgb_f1": r_data.get("binary_xgb", {}).get("f1"),
+                        "xgb_fpr": r_data.get("binary_xgb", {}).get("fpr"),
+                        "xgb_latency_ms": r_data.get("binary_xgb", {}).get("latency_median_ms"),
+                    }
+                enterprise_sweep[ds_id] = rungs_out
+        except Exception:
+            pass
+
     return {
         "project": "XRL-IDARS",
         "title": "Explainable Reinforcement Learning-Based Intrusion Detection and Autonomous Response System",
@@ -350,13 +384,15 @@ def get_overview_data() -> dict[str, Any]:
             "scikit_learn": "1.9.1",
             "joblib": "1.6.0",
             "shap": "0.52.0",
+            "xgboost": "3.2.0",
         },
+        "enterprise_79col_sweep": enterprise_sweep,
         "component_statuses": [
             {
                 "component": "Random Forest Detector",
-                "scope": "CIC-IDS2017 (R10), CSE-2018 (R10), UNSW (R4)",
+                "scope": "CIC-IDS2017 (R4..R78), CSE-2018 (R4..R78), UNSW (R4)",
                 "status": "VERIFIED_FOR_DEFINED_SCOPE",
-                "finding": "Strong in-distribution metrics (F1 0.9512 / 0.8861 / 0.8548); calibration error in [0.1, 0.8]; temporal holdout collapses to F1 0.0113.",
+                "finding": "XGBoost R78 Champion achieves 99.89% acc (0.9970 F1, 0.04% FPR) on CIC-IDS2017 and 98.97% acc (0.9678 F1, 0.02% FPR) on CSE-2018; RF R78 achieves 99.85% / 98.64%; temporal holdout collapses to F1 0.0113.",
             },
             {
                 "component": "Supervised LSTM",

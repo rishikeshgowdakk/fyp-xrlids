@@ -1,0 +1,31 @@
+{
+  "total_flows_evaluated": 142346,
+  "benign_flows": 116418,
+  "attack_flows": 25928,
+  "benign_auto_cleared_count": 107677,
+  "benign_auto_clearance_rate_pct": 92.49,
+  "benign_false_alert_count": 8419,
+  "benign_false_containment_count": 322,
+  "attack_auto_contained_count": 5973,
+  "attack_auto_containment_rate_pct": 23.04,
+  "attack_escalated_to_l2_alert_count": 19592,
+  "attack_total_caught_or_contained_pct": 98.6,
+  "attack_missed_count": 363,
+  "l1_soc_autonomous_resolution_rate_pct": 79.84,
+  "l1_human_review_queue_count": 28333,
+  "l1_workload_reduction_pct": 80.1,
+  "false_quarantine_rate_pct": 0.0,
+  "business_availability_score_pct": 92.49,
+  "mean_cost_per_flow": 2.2528,
+  "action_chattering_index": 0.0353,
+  "mitigation_delay_steps": 38.47,
+  "action_counts": {
+    "ALLOW": 108040,
+    "ALERT": 28011,
+    "RATE_LIMIT": 6295,
+    "ISOLATE": 0
+  },
+  "safety_override_counts": {},
+  "training_time_seconds": 337.51,
+  "selected_step": 5000
+}
