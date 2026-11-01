@@ -974,7 +974,7 @@ class LiveSession:
                 writer.writerow(row)
             return out.getvalue()
 
-    def device_snapshot(self) -> dict[str, Any]:
+    def device_snapshot(self, force_refresh: bool = False) -> dict[str, Any]:
         """Return the passive device-discovery view."""
         with self._lock:
             tracker = self._device_tracker
@@ -998,6 +998,8 @@ class LiveSession:
                 "counters": {"total": 0, "seen": 0, "cached": 0},
                 "note": "Passive observation only. No active wifi interface detected.",
             }
+        if force_refresh:
+            tracker.refresh_neighbours(force=True, probe=True)
         return tracker.snapshot()
 
     def snapshot(self) -> dict[str, Any]:
@@ -1209,9 +1211,12 @@ class LiveSession:
                     raw_packet_callback=tracker.observe_frame if tracker is not None else None,
                 )
             elif mode == "isolated_lab":
+                with self._lock:
+                    tracker = self._device_tracker
                 if PacketCaptureService.check_permissions() and interface:
                     capture = PacketCaptureService(
-                        CaptureConfig(interface=interface, bpf_filter=bpf_filter, max_packets=max_packets)
+                        CaptureConfig(interface=interface, bpf_filter=bpf_filter, max_packets=max_packets),
+                        raw_packet_callback=tracker.observe_frame if tracker is not None else None,
                     )
                 else:
                     capture = None
@@ -1872,7 +1877,9 @@ class DashboardHandler(BaseHTTPRequestHandler):
         elif path == "/api/live/dataset-categories":
             self.send_json({"categories": DATASET_CATEGORIES})
         elif path == "/api/live/devices":
-            self.send_json(LIVE_SESSION.device_snapshot())
+            query = parse_qs(parsed.query)
+            force = query.get("refresh", ["false"])[0].lower() in ("true", "1")
+            self.send_json(LIVE_SESSION.device_snapshot(force_refresh=force))
         elif path == "/api/live/firewall":
             LIVE_SESSION.firewall_manager.check_expirations()
             self.send_json({
@@ -2131,6 +2138,8 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 "source": "PROBE",
             })
             self.send_json(res)
+        elif parsed.path in ("/api/live/devices/refresh", "/api/demo/devices/refresh"):
+            self.send_json(LIVE_SESSION.device_snapshot(force_refresh=True))
         elif parsed.path == "/api/live/firewall/toggle":
             if LIVE_SESSION.firewall_manager.enforcement_enabled:
                 LIVE_SESSION.firewall_manager.disable_enforcement()

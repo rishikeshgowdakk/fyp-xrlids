@@ -1328,9 +1328,15 @@
 
   <!-- Passive WiFi Device Discovery Panel -->
   <div class="panel">
-    <div class="panel-header">
-      <div class="panel-title">5. 📱 Live WiFi Network &amp; Passive Device Discovery</div>
-      <div class="panel-subtitle" id="demo-device-network">Scanning WiFi interface...</div>
+    <div class="panel-header" style="display: flex; justify-content: space-between; align-items: center;">
+      <div>
+        <div class="panel-title">5. 📱 Live WiFi Network &amp; Passive Device Discovery</div>
+        <div class="panel-subtitle" id="demo-device-network">Scanning WiFi interface...</div>
+      </div>
+      <div style="display: flex; gap: 8px; align-items: center;">
+        <span id="demo-device-count-badge" class="badge badge-rf" style="font-size: 0.75rem;">Scanning...</span>
+        <button id="btn-refresh-devices" class="btn btn-sm btn-secondary" onclick="refreshNetworkDevices()" style="padding: 4px 10px; font-size: 0.75rem; cursor: pointer;" title="Refresh ARP &amp; Neighbor Discovery">🔄 Refresh</button>
+      </div>
     </div>
     <div class="panel-body" style="padding: 0;">
       <table class="data-table" id="table-demo-devices">

@@ -192,28 +192,55 @@ def _read_command(args: list[str]) -> str:
         return ""
 
 
-def _read_arp_cache(interface: str) -> dict[str, str]:
-    """Read /proc/net/arp (or `ip neigh`) for initial neighbour information."""
-    entries: dict[str, str] = {}
+def _read_neighbour_table(interface: str) -> dict[str, dict[str, str]]:
+    """Read /proc/net/arp and `ip neigh` for neighbor information and kernel reachability states.
+
+    Returns a dict mapping IP -> {"mac": mac, "state": state}
+    where state is REACHABLE, STALE, DELAY, etc.
+    """
+    entries: dict[str, dict[str, str]] = {}
+
+    # 1. Read /proc/net/arp (fast, direct procfs kernel table)
     try:
         text = Path("/proc/net/arp").read_text(encoding="utf-8", errors="replace")
         for line in text.splitlines()[1:]:
             parts = line.split()
-            if len(parts) >= 6 and parts[5] == interface:
-                ip, mac = parts[0], parts[3].lower()
+            if len(parts) >= 6 and (not interface or parts[5] == interface):
+                ip, flags, mac = parts[0], parts[2], parts[3].lower()
                 if _is_unicast_mac(mac):
-                    entries[ip] = mac
-        if entries:
-            return entries
+                    try:
+                        flag_val = int(flags, 16)
+                    except ValueError:
+                        flag_val = 0
+                    state = "REACHABLE" if (flag_val & 0x02) else "STALE"
+                    entries[ip] = {"mac": mac, "state": state}
     except OSError:
         pass
 
-    text = _read_command(["ip", "neigh", "show", "dev", interface])
+    # 2. Merge with `ip -4 neigh show dev <interface>` (authoritative kernel state)
+    cmd = ["ip", "-4", "neigh", "show"]
+    if interface:
+        cmd.extend(["dev", interface])
+    text = _read_command(cmd)
     for line in text.splitlines():
-        match = re.match(r"^(\d+\.\d+\.\d+\.\d+)\s+.*lladdr\s+([0-9a-fA-F:]{17})", line)
-        if match and _is_unicast_mac(match.group(2).lower()):
-            entries[match.group(1)] = match.group(2).lower()
+        match = re.match(
+            r"^(\d+\.\d+\.\d+\.\d+)\s+.*lladdr\s+([0-9a-fA-F:]{17})(?:\s+([A-Z]+))?",
+            line,
+        )
+        if match:
+            ip = match.group(1)
+            mac = match.group(2).lower()
+            state = match.group(3) or "STALE"
+            if _is_unicast_mac(mac):
+                entries[ip] = {"mac": mac, "state": state}
+
     return entries
+
+
+def _read_arp_cache(interface: str) -> dict[str, str]:
+    """Read neighbour information from procfs and iproute2."""
+    table = _read_neighbour_table(interface)
+    return {ip: data["mac"] for ip, data in table.items()}
 
 
 def _read_hosts_file() -> dict[str, str]:
@@ -257,6 +284,7 @@ class _Device:
     is_gateway: bool = False
     is_random_mac: bool = False
     live_seen: bool = False
+    state: str = "cached"
 
 
 @dataclass
@@ -271,6 +299,7 @@ class _Network:
     local_ip: str | None = None
     local_mac: str | None = None
     local_hostname: str | None = None
+    broadcast_ip: str | None = None
 
 
 class DeviceTracker:
@@ -294,6 +323,7 @@ class DeviceTracker:
         local_ip: str | None = None,
         local_mac: str | None = None,
         local_hostname: str | None = None,
+        broadcast_ip: str | None = None,
         oui_path: str | Path | None = None,
     ) -> None:
         self.interface = interface
@@ -310,6 +340,7 @@ class DeviceTracker:
             local_ip=local_ip,
             local_mac=local_mac.lower() if local_mac else None,
             local_hostname=local_hostname,
+            broadcast_ip=broadcast_ip,
         )
         self._oui = _load_oui(oui_path)
         self._infra_macs = {
@@ -321,12 +352,20 @@ class DeviceTracker:
             self._network.bssid
         } if self._network.bssid and self._network.bssid != self._network.gateway_mac else set()
 
+        self._last_refresh_ts: float = 0.0
+        self._last_probe_ts: float = 0.0
+
         self._seed_known_devices()
 
     # ------------------------------------------------------------ construction
     @classmethod
-    def from_system(cls, interface: str) -> "DeviceTracker":
+    def from_system(cls, interface: str | None = None) -> "DeviceTracker":
         """Build a tracker seeded with read-only local system information."""
+        if not interface:
+            route_text = _read_command(["ip", "route", "show", "default"])
+            match = re.search(r"\bdev\s+(\S+)", route_text)
+            interface = match.group(1) if match else "wlo1"
+
         if not re.match(r"^[A-Za-z0-9_.:-]+$", interface):
             return cls(interface=interface)
 
@@ -339,10 +378,23 @@ class DeviceTracker:
             pass
 
         local_ip = None
+        broadcast_ip = None
         addr_text = _read_command(["ip", "-4", "-o", "addr", "show", "dev", interface])
         match = re.search(r"\binet\s+(\d+\.\d+\.\d+\.\d+)/", addr_text)
         if match:
             local_ip = match.group(1)
+        brd_match = re.search(r"\bbrd\s+(\d+\.\d+\.\d+\.\d+)", addr_text)
+        if brd_match:
+            broadcast_ip = brd_match.group(1)
+        elif match:
+            cidr_match = re.search(r"\binet\s+(\d+\.\d+\.\d+\.\d+/\d+)", addr_text)
+            if cidr_match:
+                try:
+                    import ipaddress
+                    net = ipaddress.ip_network(cidr_match.group(1), strict=False)
+                    broadcast_ip = str(net.broadcast_address)
+                except Exception:
+                    pass
 
         gateway_ip = None
         # Restrict the default-route lookup to this interface; a VPN or a second
@@ -388,9 +440,80 @@ class DeviceTracker:
             local_ip=local_ip,
             local_mac=local_mac,
             local_hostname=_clean_name(socket.gethostname(), strip_local=False),
+            broadcast_ip=broadcast_ip,
         )
         tracker._seed_neighbours(arp)
         return tracker
+
+    # ------------------------------------------------------------ dynamic inventory refresh
+    def refresh_neighbours(self, force: bool = False, probe: bool = False) -> None:
+        """Dynamically refresh device inventory from the Linux kernel neighbour cache."""
+        now = time.time()
+        with self._lock:
+            if not force and (now - self._last_refresh_ts) < 1.5:
+                return
+            self._last_refresh_ts = now
+
+        neighbours = _read_neighbour_table(self.interface)
+        hosts = _read_hosts_file()
+
+        with self._lock:
+            for ip, info in neighbours.items():
+                mac = info["mac"]
+                state = info.get("state", "STALE")
+                if mac in self._hidden_macs:
+                    continue
+
+                is_reachable = state in ("REACHABLE", "DELAY")
+                evidence_tag = f"neighbor cache ({state.lower()})"
+
+                device = self._ensure(
+                    mac,
+                    now if is_reachable else now,
+                    evidence=evidence_tag,
+                    live=is_reachable,
+                )
+                device.state = state.lower()
+                self._set_ip(device, ip, now, evidence_tag)
+
+                if ip in hosts:
+                    self._set_hostname(device, hosts[ip], "hosts file")
+                if ip == self._network.gateway_ip:
+                    device.is_gateway = True
+                if ip == self._network.local_ip:
+                    device.is_local = True
+                if is_reachable:
+                    device.last_seen = max(device.last_seen, now)
+                    device.live_seen = True
+
+        # Trigger gentle background discovery probe periodically or on explicit request
+        if probe or (now - self._last_probe_ts) > 15.0:
+            self._last_probe_ts = now
+            self._trigger_background_probe()
+
+    def _trigger_background_probe(self) -> None:
+        """Send a gentle, non-blocking subnet broadcast ping in a background daemon thread.
+
+        Awakens idle devices on the LAN so their replies update the kernel neighbour table.
+        """
+        bcast = self._network.broadcast_ip
+        if not bcast:
+            return
+
+        def _run_probe() -> None:
+            try:
+                subprocess.run(
+                    ["ping", "-c", "1", "-b", "-W", "1", bcast],
+                    capture_output=True,
+                    timeout=2,
+                    check=False,
+                )
+            except Exception:
+                pass
+
+        threading.Thread(
+            target=_run_probe, daemon=True, name="DeviceDiscoveryProbe"
+        ).start()
 
     # ------------------------------------------------------------ public feed
     def observe_frame(self, raw: bytes, timestamp: float | None = None) -> None:
@@ -410,6 +533,7 @@ class DeviceTracker:
 
     def snapshot(self) -> dict[str, Any]:
         """Return a JSON-serializable snapshot for the dashboard API."""
+        self.refresh_neighbours()
         with self._lock:
             now = time.time()
             devices = [self._device_dict(device, now) for device in self._devices.values()]
@@ -768,6 +892,7 @@ class DeviceTracker:
             "first_seen_epoch": round(device.first_seen, 3),
             "last_seen_epoch": round(device.last_seen, 3),
             "age_s": round(max(0.0, now - device.last_seen), 1),
+            "state": device.state,
             "evidence": sorted(device.evidence),
             "hostname_source": device.hostname_source,
         }
@@ -793,6 +918,7 @@ class DeviceTracker:
             "local_ip": network.local_ip,
             "local_mac": network.local_mac,
             "local_hostname": network.local_hostname,
+            "broadcast_ip": network.broadcast_ip,
         }
 
 

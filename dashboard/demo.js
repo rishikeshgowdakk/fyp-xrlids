@@ -519,9 +519,30 @@ function startTwoMinuteScenario() {
   });
 }
 
+async function refreshNetworkDevices() {
+  const btn = document.getElementById('btn-refresh-devices');
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = '⏳ Scanning...';
+  }
+  try {
+    const res = await fetch('/api/live/devices/refresh', { method: 'POST' });
+    const data = await res.json();
+    renderDemoDevices(data);
+  } catch (err) {
+    console.error('Failed to refresh network devices:', err);
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = '🔄 Refresh';
+    }
+  }
+}
+
 function renderDemoDevices(data) {
   const tbody = document.getElementById('tbody-demo-devices');
   const networkEl = document.getElementById('demo-device-network');
+  const badgeEl = document.getElementById('demo-device-count-badge');
   if (!tbody || !networkEl) return;
 
   const network = data.network || {};
@@ -534,8 +555,13 @@ function renderDemoDevices(data) {
   networkEl.textContent = parts.join(" · ") || "Passive WiFi Discovery (wlo1)";
 
   const devices = data.devices || [];
+  const seenCount = devices.filter(d => d.live_seen || d.state === 'reachable' || d.state === 'delay').length;
+  if (badgeEl) {
+    badgeEl.textContent = `${devices.length} Devices (${seenCount} Active)`;
+  }
+
   if (devices.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="7" style="text-align: center; color: var(--text-dim); padding: 16px;">Scanning interface for ARP/DHCP/mDNS traffic...</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="7" style="text-align: center; color: var(--text-dim); padding: 16px;">Scanning interface for active devices...</td></tr>`;
     return;
   }
 
@@ -544,7 +570,17 @@ function renderDemoDevices(data) {
     if (d.is_local) badges.push('<span class="badge badge-rf">THIS PC</span>');
     if (d.is_gateway) badges.push('<span class="badge badge-rule">GATEWAY ROUTER</span>');
     const label = d.hostname || d.label || (d.is_gateway ? "Gateway Router" : "Local Device");
-    const ageStr = d.live_seen ? (d.age_s < 5 ? 'now' : Math.round(d.age_s) + 's ago') : 'cached';
+
+    const isActive = d.live_seen || d.state === 'reachable' || d.state === 'delay';
+    let ageStr = '';
+    if (isActive) {
+      const timeStr = d.age_s < 5 ? 'now' : Math.round(d.age_s) + 's ago';
+      ageStr = `<span style="color:#10b981;font-weight:600;">● Active</span> (${timeStr})`;
+    } else {
+      const timeStr = d.age_s != null && d.age_s < 3600 ? Math.round(d.age_s) + 's ago' : 'cached';
+      ageStr = `<span style="color:var(--text-dim);">○ Cached</span> (${timeStr})`;
+    }
+
     return `
       <tr>
         <td><strong>${escapeHtml(label)}</strong><br>${badges.join(' ')}</td>
