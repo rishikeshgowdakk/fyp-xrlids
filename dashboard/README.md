@@ -1,9 +1,8 @@
-# XRL-IDARS Operational Dashboards & Research Workbench
+# XRL-IDARS Operational Command Center
 
-XRL-IDARS provides two complementary dashboard interfaces:
+XRL-IDARS provides a single, high-performance operational server (`dashboard/server.py`) serving the unified real-time defense console on port 8000:
 
-1. **🛡️ Primary Operational Command Center (Streamlit)**: High-level operational command center running on port 8501 (`dashboard/streamlit_app.py` with 8 dedicated sub-pages in `dashboard/pages/01_Overview.py` through `08_System_Telemetry.py`). Integrates real-time Scapy sniffing, PCAP replay, sample traffic generation, Random Forest detection, Lundberg TreeSHAP explanations, RFC protocol rules, multi-flow source tracking, and Dueling DQN response recommendations.
-2. **🔬 Supplementary Research Workbench & Demo Interface (Pure-Python)**: Zero-dependency web server running on port 8000 (`dashboard/server.py`, `dashboard/index.html`, `dashboard/demo.html`, `dashboard/app.js`). Prioritizes full held-out benchmark evaluations, multi-model comparisons, runtime microbenchmarks, and 2-minute live exhibition demonstration scenarios.
+- **🛡️ SOC Operations Console (`/`)**: Real-time high-throughput intrusion detection and autonomous response interface. Directly connects to Scapy packet capture, canonical flow assembly, sub-millisecond Random Forest perception, exact local TreeSHAP attribution, causal Dueling DQN policy evaluation, deterministic safety-gated firewall isolation, and headline benchmark baseline tracking.
 
 ---
 
@@ -105,42 +104,26 @@ Designed for live exhibition visitors and demonstrations to present a clean, unf
 
 ## 🚀 Quick Start
 
-### 1. Launch Primary Operational Dashboard (Streamlit)
+### Launch Unified SOC Operations Console
 ```bash
 # Activate virtual environment
 source .venv/bin/activate
 
-# Launch Streamlit Operational Command Center (default port 8501)
-streamlit run dashboard/streamlit_app.py --server.port 8501
+# Launch the Unified Server (port 8000)
+python dashboard/server.py 8000
 ```
-- **Primary Operational Dashboard**: [http://127.0.0.1:8501](http://127.0.0.1:8501)
-
-### 2. Launch Supplementary Research Workbench & Demo (Pure-Python)
-```bash
-# Launch the Pure-Python Research Workbench & Demonstration Server (default port 8000)
-python dashboard/server.py
-```
-- **Live Demonstration Page**: [http://127.0.0.1:8000/demo.html](http://127.0.0.1:8000/demo.html)
-- **Full Research Workbench**: [http://127.0.0.1:8000/index.html](http://127.0.0.1:8000/index.html)
+- **SOC Operations Console**: [http://127.0.0.1:8000/](http://127.0.0.1:8000/) (or `/demo.html`)
 
 ---
 
-## 🛡️ Streamlit Operational Command Center (Phase 12)
-
-Alongside the HTML5 Research Workbench, XRL-IDARS provides a comprehensive multi-page **Streamlit Command Center** covering end-to-end active pipeline operations:
-
-```bash
-# Launch Streamlit Command Center (port 8501)
-.venv/bin/streamlit run dashboard/streamlit_app.py
-```
-
-### 8 Dedicated Streamlit Operational Modules:
-1. `01_Overview.py`: Architecture KPIs, active pipeline health, and real-time security event stream.
-2. `02_Live_Ingestion.py`: Streaming PCAP replay controls, Scapy socket capture, and active canonical 5-tuple flow assembler.
-3. `03_Model_Evaluation.py`: Multi-dataset benchmark metrics (CIC-IDS2017, CSE-CIC-IDS2018, UNSW-NB15) with dynamic head-to-head RF vs XGBoost tables and latency speedups.
-4. `04_Explainability.py`: Interactive TreeSHAP local feature attribution explorer, waterfall rankings, and threat direction badges.
-5. `05_Rule_Intelligence.py`: Canonical RFC 793/1122 protocol rule catalog, packet simulator, and hybrid arbitration truth matrix.
-6. `06_Source_Tracking.py`: Per-host 60s sliding window table, active cooldown timers, and multi-flow escalation trigger simulation.
+## 🛡️ Core Capabilities:
+1. **Live Wire & PCAP Ingestion**: Scapy socket capture and active canonical 5-tuple flow assembler.
+2. **Sub-Millisecond Perception**: Canonical $R_{10}$ 10-moment Random Forest classifier.
+3. **Deterministic Rule Shield**: RFC 793/1122 protocol rule catalog and hybrid risk arbitration.
+4. **Exact TreeSHAP Attribution**: Local waterfall feature attributions for every flagged flow.
+5. **Causal Autonomous Response**: 6D state space Dueling Deep Q-Network policy.
+6. **Deterministic Safety Shield**: Gateway protection, 5% blast radius cap, and oscillation cooldown.
+7. **Lab Firewall Actuation**: Non-disruptive, auto-expiring host/container iptables enforcement.
 7. `07_Response_Policy.py`: 6D causal state inputs, Dueling DQN Q-value bar charts, and Deterministic Safety Gate verification.
 8. `08_System_Telemetry.py`: End-to-end latency waterfall chart, searchable JSON audit trail, and export facilities.
 

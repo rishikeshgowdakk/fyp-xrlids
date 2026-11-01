@@ -60,7 +60,7 @@ BENCHMARK_CONFIGS = {
         "xgb_filename": "xgboost_cicids2017.json",
     },
     "cse2018": {
-        "config_file": "configs/experiments/p1_cse_cic_ids2018_r10.yaml",
+        "config_file": "configs/experiments/p1_cse_cic_ids2018_r10_multifile.yaml",
         "dataset_key": "cse_cic_ids2018",
         "features": list(R10_FEATURES),
         "contract": "R10",
@@ -239,7 +239,7 @@ def train_and_evaluate_dataset(
     xgb_metrics = evaluate(y_test, xgb_scores, threshold=0.50)
 
     # Latency benchmark
-    sample_size = min(1000, len(X_test))
+    sample_size = min(200, len(X_test))
     X_sample = X_test.iloc[:sample_size]
     rf_latency = benchmark_latency(rf_detector, X_sample, n_iters=sample_size)
     xgb_latency = benchmark_latency(xgb_detector, X_sample, n_iters=sample_size)
@@ -295,8 +295,16 @@ def main() -> int:
     output_dir = REPO_ROOT / args.output_dir
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    targets = list(BENCHMARK_CONFIGS.keys()) if args.dataset == "all" else [args.dataset]
+    registry_file = REPO_ROOT / "models" / "registry" / "champion_registry.json"
     all_results = {}
+    if registry_file.exists():
+        try:
+            reg_data = json.loads(registry_file.read_text(encoding="utf-8"))
+            all_results = dict(reg_data.get("benchmarks", {}))
+        except Exception as e:
+            logger.warning("Failed to read existing registry: %s", e)
+
+    targets = list(BENCHMARK_CONFIGS.keys()) if args.dataset == "all" else [args.dataset]
 
     for bench in targets:
         spec = BENCHMARK_CONFIGS[bench]

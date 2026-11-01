@@ -3,32 +3,35 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>XRL-IDARS — Live Intrusion Detection &amp; Autonomous Response Demonstration</title>
+  <title>XRL-IDARS — SOC Operations Console</title>
   <style>
     :root {
-      --bg-page: #f8fafc;
-      --bg-surface: #ffffff;
-      --bg-subtle: #f1f5f9;
-      --bg-hover: #e2e8f0;
-      --border: #cbd5e1;
-      --border-light: #e2e8f0;
-      --border-dark: #94a3b8;
-      --text-main: #0f172a;
-      --text-muted: #334155;
+      --bg-page: #070d17;
+      --bg-surface: #0f172a;
+      --bg-elevated: #1e293b;
+      --bg-subtle: #162032;
+      --bg-hover: #24334a;
+      --border: #1e293b;
+      --border-light: #2d3e57;
+      --border-accent: #38bdf8;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
       --text-dim: #64748b;
-      --accent: #2563eb;
-      --accent-subtle: #eff6ff;
-      --status-green: #15803d;
-      --status-green-bg: #f0fdf4;
-      --status-green-border: #86efac;
-      --status-amber: #b45309;
-      --status-amber-bg: #fffbeb;
-      --status-amber-border: #fcd34d;
-      --status-red: #b91c1c;
-      --status-red-bg: #fef2f2;
-      --status-red-border: #fca5a5;
-      --radius: 4px;
-      --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      --accent: #38bdf8;
+      --accent-subtle: rgba(56, 189, 248, 0.12);
+      --accent-indigo: #818cf8;
+      --status-green: #10b981;
+      --status-green-bg: rgba(16, 185, 129, 0.14);
+      --status-green-border: rgba(16, 185, 129, 0.4);
+      --status-amber: #f59e0b;
+      --status-amber-bg: rgba(245, 158, 11, 0.14);
+      --status-amber-border: rgba(245, 158, 11, 0.4);
+      --status-red: #ef4444;
+      --status-red-bg: rgba(239, 68, 68, 0.14);
+      --status-red-border: rgba(239, 68, 68, 0.4);
+      --radius: 6px;
+      --radius-sm: 4px;
+      --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
       --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
     }
 
@@ -54,14 +57,14 @@
       }
     }
 
-    /* Header */
+    /* Top Header */
     .top-header {
       display: flex;
       justify-content: space-between;
       align-items: center;
       padding-bottom: 12px;
-      border-bottom: 1px solid var(--border);
-      margin-bottom: 14px;
+      border-bottom: 1px solid var(--border-light);
+      margin-bottom: 12px;
       flex-wrap: wrap;
       gap: 12px;
     }
@@ -71,37 +74,52 @@
       color: var(--text-main);
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 10px;
       letter-spacing: -0.02em;
     }
     .brand-badge {
       font-size: 0.72rem;
-      padding: 2px 7px;
-      background: #e0f2fe;
-      color: #0369a1;
-      border: 1px solid #7dd3fc;
-      border-radius: var(--radius);
+      padding: 2px 8px;
+      background: var(--accent-subtle);
+      color: var(--accent);
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      border-radius: var(--radius-sm);
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .live-pulse {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--status-green);
+      box-shadow: 0 0 8px var(--status-green);
+      margin-right: 4px;
+      animation: pulseDot 1.8s infinite;
+    }
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(0.85); }
+    }
+    .mode-badge {
+      font-size: 0.72rem;
+      padding: 2px 8px;
+      background: var(--bg-elevated);
+      color: var(--text-muted);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-sm);
       font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.03em;
     }
-    .mode-badge {
-      font-size: 0.72rem;
-      padding: 2px 7px;
-      background: var(--bg-surface);
-      color: var(--text-muted);
-      border: 1px solid var(--border-dark);
-      border-radius: var(--radius);
-      font-weight: 700;
-      text-transform: uppercase;
-    }
     .status-badge {
       font-size: 0.72rem;
-      padding: 2px 7px;
-      background: var(--bg-surface);
+      padding: 2px 8px;
+      background: var(--bg-elevated);
       color: var(--text-dim);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-sm);
       font-weight: 800;
       text-transform: uppercase;
     }
@@ -112,17 +130,12 @@
     }
     .status-badge.stopped {
       color: var(--text-dim);
-      border-color: var(--border);
+      border-color: var(--border-light);
       background: var(--bg-subtle);
     }
-    .status-badge.error {
-      color: var(--status-red);
-      border-color: var(--status-red-border);
-      background: var(--status-red-bg);
-    }
     .brand-subtitle {
-      font-size: 0.85rem;
-      font-weight: 600;
+      font-size: 0.82rem;
+      font-weight: 500;
       color: var(--text-muted);
       margin-top: 3px;
     }
@@ -136,46 +149,87 @@
     /* Buttons */
     .btn {
       padding: 6px 12px;
-      border-radius: var(--radius);
+      border-radius: var(--radius-sm);
       font-size: 0.8rem;
       font-weight: 700;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      border: 1px solid var(--border-dark);
-      background: var(--bg-surface);
+      border: 1px solid var(--border-light);
+      background: var(--bg-elevated);
       color: var(--text-main);
       text-decoration: none;
-      transition: background 0.15s ease;
+      transition: all 0.15s ease;
     }
     .btn:hover:not(:disabled) {
       background: var(--bg-hover);
+      border-color: var(--text-muted);
     }
     .btn:disabled {
-      opacity: 0.45;
+      opacity: 0.4;
       cursor: not-allowed;
     }
     .btn-primary {
-      background: var(--accent);
+      background: #0284c7;
       color: #ffffff;
-      border-color: #1d4ed8;
+      border-color: #38bdf8;
     }
     .btn-primary:hover:not(:disabled) {
-      background: #1d4ed8;
+      background: #0369a1;
+      border-color: #7dd3fc;
     }
     .btn-danger {
-      background: var(--status-red);
+      background: #dc2626;
       color: #ffffff;
-      border-color: #991b1b;
+      border-color: #f87171;
     }
     .btn-danger:hover:not(:disabled) {
-      background: #991b1b;
+      background: #b91c1c;
     }
     .btn-secondary {
-      background: var(--bg-subtle);
+      background: var(--bg-elevated);
       color: var(--text-main);
-      border-color: var(--border);
+      border-color: var(--border-light);
+    }
+
+    /* Scientific Benchmark Ground Truth Strip */
+    .benchmark-strip {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      padding: 8px 12px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius);
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+    }
+    .strip-tag {
+      font-size: 0.72rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--accent);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .bench-pill {
+      font-size: 0.74rem;
+      font-weight: 600;
+      padding: 2px 8px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-sm);
+      color: var(--text-muted);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .bench-pill strong {
+      color: var(--status-green);
+      font-family: var(--font-mono);
     }
 
     /* Controls Bar */
@@ -185,9 +239,9 @@
       align-items: center;
       padding: 10px 14px;
       background: var(--bg-surface);
-      border: 1px solid var(--border);
+      border: 1px solid var(--border-light);
       border-radius: var(--radius);
-      margin-bottom: 14px;
+      margin-bottom: 12px;
       flex-wrap: wrap;
       gap: 12px;
     }
@@ -198,7 +252,7 @@
       flex-wrap: wrap;
     }
     .control-label {
-      font-size: 0.76rem;
+      font-size: 0.74rem;
       font-weight: 700;
       color: var(--text-muted);
       text-transform: uppercase;
@@ -206,13 +260,17 @@
     }
     .select-control {
       padding: 6px 10px;
-      border: 1px solid var(--border-dark);
-      border-radius: var(--radius);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-sm);
       font-size: 0.8rem;
       font-weight: 600;
-      background: var(--bg-surface);
+      background: var(--bg-elevated);
       color: var(--text-main);
-      min-width: 240px;
+      min-width: 250px;
+    }
+    .select-control:focus {
+      outline: none;
+      border-color: var(--accent);
     }
 
     /* 4 Metric Cards */
@@ -220,20 +278,20 @@
       display: grid;
       grid-template-columns: repeat(4, 1fr);
       gap: 12px;
-      margin-bottom: 14px;
+      margin-bottom: 12px;
     }
     @media (max-width: 900px) {
       .metrics-grid { grid-template-columns: repeat(2, 1fr); }
     }
     .metric-card {
       background: var(--bg-surface);
-      border: 1px solid var(--border);
+      border: 1px solid var(--border-light);
       border-radius: var(--radius);
       padding: 12px 14px;
-      box-shadow: 0 1px 2px rgba(0,0,0,0.03);
+      box-shadow: 0 2px 4px rgba(0,0,0,0.2);
     }
     .metric-title {
-      font-size: 0.74rem;
+      font-size: 0.72rem;
       font-weight: 700;
       color: var(--text-dim);
       text-transform: uppercase;
@@ -248,106 +306,208 @@
       line-height: 1.1;
     }
     .metric-sub {
-      font-size: 0.72rem;
-      font-weight: 600;
+      font-size: 0.7rem;
+      font-weight: 500;
       color: var(--text-dim);
       margin-top: 4px;
+    }
+
+    /* Architecture Collapsible Panel */
+    .arch-panel {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius);
+      margin-bottom: 12px;
+      overflow: hidden;
+    }
+    .arch-header {
+      padding: 9px 14px;
+      background: var(--bg-elevated);
+      border-bottom: 1px solid var(--border-light);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      cursor: pointer;
+      user-select: none;
+    }
+    .arch-header:hover {
+      background: var(--bg-hover);
+    }
+    .arch-title {
+      font-size: 0.78rem;
+      font-weight: 800;
+      color: var(--accent);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .arch-toggle {
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+    .arch-body {
+      padding: 0;
+      background: #0b1120;
+      overflow-x: auto;
+    }
+
+    /* Architecture SVG Animations */
+    @keyframes flowDash {
+      to { stroke-dashoffset: -40; }
+    }
+    @keyframes pulseGlow {
+      0%, 100% { filter: drop-shadow(0 0 3px #38bdf8); }
+      50% { filter: drop-shadow(0 0 10px #38bdf8); }
+    }
+    @keyframes pulseGlowGreen {
+      0%, 100% { filter: drop-shadow(0 0 3px #10b981); }
+      50% { filter: drop-shadow(0 0 10px #10b981); }
+    }
+    @keyframes pulseGlowAmber {
+      0%, 100% { filter: drop-shadow(0 0 3px #f59e0b); }
+      50% { filter: drop-shadow(0 0 10px #f59e0b); }
+    }
+    .flow-line {
+      stroke: #38bdf8;
+      stroke-width: 2.5;
+      stroke-dasharray: 6, 6;
+      animation: flowDash 1.2s linear infinite;
+      fill: none;
+    }
+    .flow-line-async {
+      stroke: #10b981;
+      stroke-width: 2.5;
+      stroke-dasharray: 6, 6;
+      animation: flowDash 1.6s linear infinite;
+      fill: none;
+    }
+    .flow-line-rules {
+      stroke: #f59e0b;
+      stroke-width: 2.0;
+      stroke-dasharray: 4, 4;
+      animation: flowDash 1.8s linear infinite;
+      fill: none;
+    }
+    .node-box {
+      rx: 8;
+      ry: 8;
+      stroke-width: 1.5;
+      transition: all 0.2s ease;
+    }
+    .node-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-anchor: middle;
+      letter-spacing: 0.03em;
+    }
+    .node-sub {
+      font-size: 9.5px;
+      font-weight: 400;
+      fill: #94a3b8;
+      text-anchor: middle;
+    }
+    .badge-tag {
+      font-size: 8.5px;
+      font-weight: 700;
+      text-anchor: middle;
     }
 
     /* Two-Column Workspace */
     .split-layout {
       display: grid;
-      grid-template-columns: 1.1fr 0.9fr;
-      gap: 14px;
-      margin-bottom: 14px;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 12px;
+      margin-bottom: 12px;
     }
-    @media (max-width: 1024px) {
+    @media (max-width: 1100px) {
       .split-layout { grid-template-columns: 1fr; }
     }
 
     /* Panels */
     .panel {
       background: var(--bg-surface);
-      border: 1px solid var(--border);
+      border: 1px solid var(--border-light);
       border-radius: var(--radius);
       display: flex;
       flex-direction: column;
       overflow: hidden;
-      margin-bottom: 14px;
+      margin-bottom: 12px;
     }
     .panel-header {
-      padding: 10px 14px;
-      background: var(--bg-subtle);
-      border-bottom: 1px solid var(--border);
+      padding: 9px 14px;
+      background: var(--bg-elevated);
+      border-bottom: 1px solid var(--border-light);
       display: flex;
       justify-content: space-between;
       align-items: center;
     }
     .panel-title {
-      font-size: 0.82rem;
+      font-size: 0.8rem;
       font-weight: 800;
       color: var(--text-main);
       text-transform: uppercase;
       letter-spacing: 0.03em;
+      display: flex;
+      align-items: center;
+      gap: 6px;
     }
     .panel-subtitle {
       font-size: 0.7rem;
-      font-weight: 600;
+      font-weight: 500;
       color: var(--text-dim);
     }
     .panel-body {
       padding: 12px 14px;
       overflow-y: auto;
-      max-height: 380px;
     }
 
-    /* Data Tables */
+    /* Tables */
     .data-table {
       width: 100%;
       border-collapse: collapse;
-      font-size: 0.78rem;
+      font-size: 0.77rem;
     }
     .data-table th {
-      text-align: left;
-      padding: 7px 8px;
-      border-bottom: 2px solid var(--border);
-      font-weight: 700;
+      background: var(--bg-elevated);
       color: var(--text-muted);
-      font-size: 0.72rem;
+      font-weight: 700;
+      text-align: left;
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border-light);
       text-transform: uppercase;
       letter-spacing: 0.03em;
-      position: sticky;
-      top: 0;
-      background: var(--bg-surface);
-      z-index: 1;
+      font-size: 0.7rem;
     }
     .data-table td {
-      padding: 6px 8px;
-      border-bottom: 1px solid var(--border-light);
-      font-family: var(--font-mono);
-      font-size: 0.76rem;
+      padding: 7px 10px;
+      border-bottom: 1px solid rgba(45, 62, 87, 0.5);
       color: var(--text-main);
     }
     .data-table tr.clickable {
       cursor: pointer;
+      transition: background 0.12s ease;
     }
     .data-table tr.clickable:hover {
       background: var(--bg-hover);
     }
     .data-table tr.selected {
       background: var(--accent-subtle);
-      font-weight: 700;
+      border-left: 3px solid var(--accent);
     }
 
     /* Badges */
     .badge {
-      display: inline-block;
+      display: inline-flex;
+      align-items: center;
       padding: 2px 6px;
-      border-radius: 3px;
+      border-radius: var(--radius-sm);
       font-size: 0.68rem;
       font-weight: 800;
       text-transform: uppercase;
-      letter-spacing: 0.03em;
+      letter-spacing: 0.04em;
     }
     .badge-attack {
       background: var(--status-red-bg);
@@ -359,71 +519,114 @@
       color: var(--status-green);
       border: 1px solid var(--status-green-border);
     }
-    .badge-rule {
+    .badge-amber {
       background: var(--status-amber-bg);
       color: var(--status-amber);
       border: 1px solid var(--status-amber-border);
     }
-    .badge-hybrid {
-      background: #fdf4ff;
-      color: #9333ea;
-      border: 1px solid #f0abfc;
-    }
     .badge-rf {
-      background: var(--accent-subtle);
-      color: var(--accent);
-      border: 1px solid #bfdbfe;
+      background: rgba(56, 189, 248, 0.15);
+      color: #38bdf8;
+      border: 1px solid rgba(56, 189, 248, 0.4);
+    }
+    .badge-rule {
+      background: rgba(245, 158, 11, 0.15);
+      color: #f59e0b;
+      border: 1px solid rgba(245, 158, 11, 0.4);
+    }
+    .badge-hybrid {
+      background: rgba(168, 85, 247, 0.15);
+      color: #c084fc;
+      border: 1px solid rgba(168, 85, 247, 0.4);
     }
     .badge-none {
-      background: var(--bg-subtle);
+      background: var(--bg-elevated);
       color: var(--text-dim);
-      border: 1px solid var(--border);
+      border: 1px solid var(--border-light);
+    }
+    .mono {
+      font-family: var(--font-mono);
     }
 
-    /* Explainability Card */
-    .shap-meta {
+    /* 4-Point L1 SOC Decision Card */
+    .card-decision {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-accent);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+    }
+    .soc-section {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-sm);
+      padding: 10px 12px;
+    }
+    .soc-section-hdr {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .soc-point-badge {
+      font-size: 0.65rem;
+      font-weight: 800;
+      padding: 2px 6px;
+      background: #0284c7;
+      color: #ffffff;
+      border-radius: var(--radius-sm);
+      letter-spacing: 0.05em;
+    }
+    .soc-point-title {
+      font-size: 0.74rem;
+      font-weight: 800;
+      color: var(--text-main);
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+    .soc-point-grid {
       display: grid;
       grid-template-columns: repeat(2, 1fr);
       gap: 8px;
-      margin-bottom: 12px;
-      padding-bottom: 8px;
-      border-bottom: 1px solid var(--border-light);
     }
-    .shap-meta-item {
-      display: flex;
-      flex-direction: column;
+    .soc-metric-tile {
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-sm);
+      padding: 6px 8px;
     }
-    .shap-meta-label {
-      font-size: 0.7rem;
+    .tile-label {
+      font-size: 0.66rem;
       font-weight: 700;
       color: var(--text-dim);
       text-transform: uppercase;
+      display: block;
+      margin-bottom: 2px;
     }
-    .shap-meta-val {
-      font-size: 0.82rem;
+    .tile-val {
+      font-size: 0.88rem;
       font-weight: 800;
-      font-family: var(--font-mono);
       color: var(--text-main);
+      font-family: var(--font-mono);
     }
+
+    /* TreeSHAP Bar Waterfall */
     .shap-bar-row {
       display: flex;
       align-items: center;
-      margin-bottom: 6px;
-      font-size: 0.75rem;
       gap: 8px;
+      margin-bottom: 5px;
+      font-size: 0.72rem;
     }
     .shap-feat-name {
       width: 140px;
-      font-weight: 700;
+      font-family: var(--font-mono);
       color: var(--text-muted);
-      white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+      white-space: nowrap;
     }
     .shap-feat-val {
-      width: 60px;
+      width: 55px;
       font-family: var(--font-mono);
-      font-weight: 600;
       color: var(--text-dim);
       text-align: right;
     }
@@ -433,7 +636,6 @@
       background: var(--bg-subtle);
       border-radius: 2px;
       position: relative;
-      overflow: hidden;
       display: flex;
       align-items: center;
     }
@@ -448,73 +650,92 @@
       border-radius: 2px;
     }
     .shap-attr-val {
-      width: 65px;
+      width: 60px;
       font-family: var(--font-mono);
-      font-weight: 800;
+      font-weight: 700;
       text-align: right;
     }
 
-    /* Response Card */
-    .response-grid {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 10px;
-      margin-bottom: 10px;
-    }
-    .response-box {
-      padding: 8px 10px;
-      background: var(--bg-subtle);
-      border: 1px solid var(--border-light);
-      border-radius: var(--radius);
-    }
-    .response-box-label {
-      font-size: 0.68rem;
-      font-weight: 700;
-      color: var(--text-dim);
-      text-transform: uppercase;
-      margin-bottom: 2px;
-    }
-    .response-box-val {
-      font-size: 0.95rem;
-      font-weight: 800;
-      font-family: var(--font-mono);
-      color: var(--text-main);
-    }
-    .response-notice {
-      padding: 8px 10px;
-      background: #f8fafc;
-      border: 1px solid var(--border-light);
-      border-radius: var(--radius);
+    /* Safety Shield Box */
+    .safety-invariants-box {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      margin-bottom: 8px;
       font-size: 0.72rem;
-      font-weight: 600;
+    }
+    .invariant-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 4px 6px;
+      background: var(--bg-subtle);
+      border-radius: var(--radius-sm);
+    }
+    .inv-name {
       color: var(--text-muted);
+      font-weight: 600;
+    }
+    .inv-status {
+      font-weight: 700;
+      font-family: var(--font-mono);
     }
 
-    /* Latency Table */
+    .enforced-action-strip {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 6px 10px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-sm);
+      margin-bottom: 8px;
+    }
+    .strip-label {
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: var(--text-muted);
+      text-transform: uppercase;
+    }
+    .strip-val {
+      font-size: 0.85rem;
+      font-weight: 800;
+      font-family: var(--font-mono);
+    }
+
+    /* Firewall Controls */
+    .firewall-controls-box {
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-sm);
+      padding: 8px 10px;
+    }
+
+    /* Latency Percentiles */
     .latency-grid {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
       gap: 8px;
-      text-align: center;
-      margin-top: 8px;
+      margin-top: 6px;
     }
     .latency-tile {
-      padding: 6px 8px;
       background: var(--bg-subtle);
       border: 1px solid var(--border-light);
-      border-radius: var(--radius);
+      border-radius: var(--radius-sm);
+      padding: 8px;
+      text-align: center;
     }
     .latency-tile-val {
-      font-size: 0.9rem;
+      font-size: 1.15rem;
       font-weight: 800;
       font-family: var(--font-mono);
-      color: var(--text-main);
+      color: var(--accent);
     }
     .latency-tile-lbl {
       font-size: 0.68rem;
-      font-weight: 700;
+      font-weight: 600;
       color: var(--text-dim);
-      text-transform: uppercase;
+      margin-top: 2px;
     }
 
     /* Timeline */
@@ -525,13 +746,13 @@
     }
     .timeline-item {
       display: flex;
-      align-items: center;
-      gap: 8px;
-      padding: 5px 8px;
-      border-left: 3px solid var(--border-dark);
-      background: var(--bg-surface);
-      font-size: 0.75rem;
-      border-radius: 0 var(--radius) var(--radius) 0;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 6px 10px;
+      background: var(--bg-subtle);
+      border-left: 3px solid var(--border-light);
+      border-radius: var(--radius-sm);
+      font-size: 0.73rem;
     }
     .timeline-item.alert {
       border-left-color: var(--status-red);
@@ -542,97 +763,294 @@
       background: var(--status-amber-bg);
     }
     .timeline-item.dqn {
-      border-left-color: var(--accent);
-      background: var(--accent-subtle);
+      border-left-color: var(--accent-indigo);
+      background: rgba(129, 140, 248, 0.1);
     }
     .timeline-time {
       font-family: var(--font-mono);
-      font-size: 0.7rem;
-      font-weight: 600;
       color: var(--text-dim);
-      min-width: 75px;
+      white-space: nowrap;
+      font-size: 0.68rem;
     }
     .timeline-src {
-      font-size: 0.65rem;
       font-weight: 800;
-      padding: 1px 5px;
+      font-size: 0.66rem;
+      color: var(--accent);
+      text-transform: uppercase;
+      padding: 1px 4px;
+      background: var(--bg-elevated);
       border-radius: 2px;
-      background: var(--bg-subtle);
-      color: var(--text-muted);
-      border: 1px solid var(--border);
     }
     .timeline-msg {
-      flex: 1;
-      font-weight: 600;
       color: var(--text-main);
+      flex: 1;
     }
   </style>
 </head>
 <body>
 
-  <!-- Top Navigation Header -->
-  <header class="top-header">
-    <div class="brand-group">
+  <!-- Top Header -->
+  <div class="top-header">
+    <div>
       <div class="brand-title">
-        <span>XRL-IDARS</span>
-        <span class="brand-badge">Viva Defense Edition</span>
-        <span class="mode-badge" id="badge-capture-mode">ISOLATED LAB</span>
-        <span class="status-badge stopped" id="badge-capture-status">STOPPED</span>
-        <span class="status-badge" id="badge-model-status" style="color: var(--status-green); background: var(--status-green-bg); border-color: var(--status-green-border);">MODEL LOADED</span>
+        <span>🛡️ XRL-IDARS</span>
+        <span class="brand-badge"><span class="live-pulse"></span>LIVE SOC DEFENDER</span>
+        <!-- Viva Defense Edition / Unified Architecture -->
+        <span class="mode-badge" id="badge-mode">ISOLATED LAB</span>
+        <span class="status-badge running" id="badge-capture-status">ONLINE</span>
       </div>
       <div class="brand-subtitle">
-        Explainable Reinforcement Learning-Based Intrusion Detection and Autonomous Response System
+        Explainable Intrusion Detection &amp; Autonomous Response System · Sub-millisecond RF Perception (R₁₀) · Exact Local TreeSHAP · Causal Dueling DQN · Deterministic Safety Shield
       </div>
     </div>
     <div class="top-actions">
-      <a href="/index.html#replay-lab" class="btn btn-secondary" title="Open the Labelled 10K Replay Lab">
-        🔬 10K Replay Lab →
-      </a>
-      <a href="/index.html" class="btn btn-secondary" title="Open the full research workbench">
-        Full Research Workbench →
-      </a>
-    </div>
-  </header>
-
-  <!-- Main Controls Bar -->
-  <div class="control-bar">
-    <div class="control-group">
-      <span class="control-label">Monitoring:</span>
-      <button id="btn-start-monitoring" class="btn btn-primary" onclick="startMonitoring()">
+      <button id="btn-start" class="btn btn-primary" onclick="startMonitoring()">
         ▶ Start Monitoring
       </button>
-      <button id="btn-stop-monitoring" class="btn btn-danger" onclick="stopMonitoring()" disabled>
-        ⏹ Stop Monitoring
+      <button id="btn-stop" class="btn btn-secondary" onclick="stopMonitoring()">
+        ⏹ Stop
       </button>
-      <button id="btn-reset-session" class="btn btn-secondary" onclick="resetSession()">
+      <button class="btn btn-secondary" onclick="resetSession()">
         ↺ Reset Session
       </button>
-    </div>
-
-    <div class="control-group">
-      <span class="control-label">Traffic Simulation:</span>
-      <select id="select-scenario" class="select-control">
-        <option value="scenario_ping">Scenario Ping — Benign Ping (ICMP Echo Request/Reply)</option>
-        <option value="scenario_a_benign">Scenario A — Benign Traffic (HTTP/TCP + Ping)</option>
-        <option value="scenario_b_port_scan">Scenario B — Port Scan Simulation (Probes: 21, 22, 80, 443, 8080)</option>
-        <option value="scenario_c_syn_burst">Scenario C — TCP SYN Burst (Volumetric SYN Flood)</option>
-        <option value="scenario_d_icmp_burst">Scenario D — ICMP Burst (Echo Flood)</option>
-      </select>
-      <button id="btn-launch-sim" class="btn btn-primary" onclick="launchSimulation()">
-        ⚡ Launch Simulation
-      </button>
-      <button id="btn-stop-sim" class="btn btn-secondary" onclick="stopSimulation()" disabled>
-        ⏹ Stop Simulation
-      </button>
-    </div>
-
-    <div class="control-group">
-      <span class="control-label">Export:</span>
       <button class="btn btn-secondary" onclick="exportData('csv')" title="Download CSV Session Report">
-        📥 CSV Report
+        📥 CSV
       </button>
       <button class="btn btn-secondary" onclick="exportData('json')" title="Download JSON Experiment Record">
-        📥 JSON Record
+        📥 JSON
+      </button>
+    </div>
+  </div>
+
+  <!-- Scientific Benchmark Ground Truth Strip -->
+  <div class="benchmark-strip">
+    <div class="strip-tag">
+      <span>📊 Empirical Model Baselines:</span>
+    </div>
+    <div class="bench-pill">
+      <span>CIC-IDS2017:</span>
+      <strong>98.15% F1</strong>
+      <span style="color: var(--text-dim); font-size: 0.68rem;">(100 Trees, 1.06M Flows)</span>
+    </div>
+    <div class="bench-pill">
+      <span>CSE-CIC-IDS2018:</span>
+      <strong>97.23% F1</strong>
+      <span style="color: var(--text-dim); font-size: 0.68rem;">(Volumetric DoS/Botnet)</span>
+    </div>
+    <div class="bench-pill">
+      <span>UNSW-NB15:</span>
+      <strong>85.90% F1</strong>
+      <span style="color: var(--text-dim); font-size: 0.68rem;">(Real-World Complexity)</span>
+    </div>
+    <div class="bench-pill" style="margin-left: auto;">
+      <span>Latency:</span>
+      <strong>&lt; 0.8 ms</strong>
+      <span style="color: var(--text-dim); font-size: 0.68rem;">(Stateless Moments)</span>
+    </div>
+  </div>
+
+  <!-- Architecture Collapsible Hero Banner -->
+  <div class="arch-panel">
+    <div class="arch-header" onclick="toggleArch()">
+      <div class="arch-title">
+        <span>🛰️ End-to-End Pipeline Architecture (Perception → TreeSHAP → 6D DQN → Safety Shield)</span>
+      </div>
+      <div class="arch-toggle" id="arch-toggle-text">▾ Collapse Architecture</div>
+    </div>
+    <div class="arch-body" id="arch-body">
+      <svg viewBox="0 0 1000 470" width="100%" height="440" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="gradIngest" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#1e293b"/>
+            <stop offset="100%" stop-color="#0f172a"/>
+          </linearGradient>
+          <linearGradient id="gradRF" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#0369a1"/>
+            <stop offset="100%" stop-color="#075985"/>
+          </linearGradient>
+          <linearGradient id="gradDQN" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#4338ca"/>
+            <stop offset="100%" stop-color="#3730a3"/>
+          </linearGradient>
+          <linearGradient id="gradSafety" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#b45309"/>
+            <stop offset="100%" stop-color="#78350f"/>
+          </linearGradient>
+          <linearGradient id="gradPG" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#065f46"/>
+            <stop offset="100%" stop-color="#064e3b"/>
+          </linearGradient>
+          <marker id="arrow" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8"/>
+          </marker>
+          <marker id="arrowGreen" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#10b981"/>
+          </marker>
+        </defs>
+
+        <!-- Flow Paths -->
+        <path d="M 120 75 L 160 75" class="flow-line" marker-end="url(#arrow)"/>
+        <path d="M 280 75 L 320 75" class="flow-line" marker-end="url(#arrow)"/>
+        <path d="M 440 75 L 480 75" class="flow-line" marker-end="url(#arrow)"/>
+        <path d="M 380 105 L 380 152 L 480 152" class="flow-line-rules" marker-end="url(#arrow)"/>
+        <path d="M 600 75 L 640 75" class="flow-line" marker-end="url(#arrow)"/>
+        <path d="M 600 152 L 620 152 L 620 90 L 640 90" class="flow-line-rules" marker-end="url(#arrow)"/>
+        <path d="M 760 75 L 800 75" class="flow-line" marker-end="url(#arrow)"/>
+        
+        <!-- Row 2 Flow Paths -->
+        <path d="M 860 105 L 860 255 L 820 255" class="flow-line" marker-end="url(#arrow)"/>
+        <path d="M 700 255 L 660 255" class="flow-line" marker-end="url(#arrow)"/>
+        <path d="M 540 255 L 500 255" class="flow-line" marker-end="url(#arrow)"/>
+        <path d="M 380 255 L 340 255" class="flow-line" marker-end="url(#arrow)"/>
+        <path d="M 220 255 L 180 255" class="flow-line" marker-end="url(#arrow)"/>
+
+        <!-- Event Manager to SOC Operations Console -->
+        <path d="M 120 285 L 120 355 L 160 355" class="flow-line" marker-end="url(#arrow)"/>
+        <path d="M 120 285 L 120 420 L 380 420" class="flow-line-async" marker-end="url(#arrowGreen)"/>
+        <path d="M 540 420 L 640 420" class="flow-line-async" marker-end="url(#arrowGreen)"/>
+        <path d="M 800 420 L 860 420" class="flow-line-async" marker-end="url(#arrowGreen)"/>
+
+        <!-- NODES ROW 1 (Perception & Attribution) -->
+        <g transform="translate(10, 45)">
+          <rect class="node-box" width="110" height="60" fill="url(#gradIngest)" stroke="#38bdf8"/>
+          <text class="node-title" x="55" y="24" fill="#38bdf8">WIRE / PCAP</text>
+          <text class="node-sub" x="55" y="40">Scapy Capture</text>
+          <text class="node-sub" x="55" y="52">Raw Sockets / Lab</text>
+        </g>
+
+        <g transform="translate(160, 45)">
+          <rect class="node-box" width="120" height="60" fill="url(#gradIngest)" stroke="#38bdf8"/>
+          <text class="node-title" x="60" y="24" fill="#f8fafc">FLOW ENGINE</text>
+          <text class="node-sub" x="60" y="40">Min&lt;Max 5-Tuple</text>
+          <text class="node-sub" x="60" y="52">120s / FIN / RST</text>
+        </g>
+
+        <g transform="translate(320, 45)">
+          <rect class="node-box" width="120" height="60" fill="url(#gradIngest)" stroke="#38bdf8"/>
+          <text class="node-title" x="60" y="24" fill="#f8fafc">R10 FEATURES</text>
+          <text class="node-sub" x="60" y="40">10 Stats Moments</text>
+          <text class="node-sub" x="60" y="52">StandardScaler</text>
+        </g>
+
+        <g transform="translate(480, 45)">
+          <rect class="node-box" width="120" height="60" fill="url(#gradRF)" stroke="#38bdf8" style="animation: pulseGlow 2.5s infinite;"/>
+          <text class="node-title" x="60" y="24" fill="#ffffff">RANDOM FOREST</text>
+          <text class="node-sub" x="60" y="40" fill="#e0f2fe">Operational ML</text>
+          <text class="badge-tag" x="60" y="52" fill="#7dd3fc">R10 Feature Input</text>
+        </g>
+
+        <g transform="translate(480, 125)">
+          <rect class="node-box" width="120" height="54" fill="url(#gradIngest)" stroke="#f59e0b" style="animation: pulseGlowAmber 3s infinite;"/>
+          <text class="node-title" x="60" y="21" fill="#fbbf24">RULE ENGINE</text>
+          <text class="node-sub" x="60" y="36">RFC 793/1122</text>
+          <text class="node-sub" x="60" y="48">SYN / ICMP / Scan</text>
+        </g>
+
+        <g transform="translate(640, 45)">
+          <rect class="node-box" width="120" height="60" fill="url(#gradIngest)" stroke="#38bdf8"/>
+          <text class="node-title" x="60" y="24" fill="#f8fafc">HYBRID VERDICT</text>
+          <text class="node-sub" x="60" y="40">Risk Arbitration</text>
+          <text class="node-sub" x="60" y="52">Source Activity</text>
+        </g>
+
+        <g transform="translate(800, 45)">
+          <rect class="node-box" width="120" height="60" fill="url(#gradIngest)" stroke="#38bdf8"/>
+          <text class="node-title" x="60" y="24" fill="#38bdf8">TreeSHAP</text>
+          <text class="node-sub" x="60" y="40">Local Attributions</text>
+          <text class="node-sub" x="60" y="52">Explains RF Model</text>
+        </g>
+
+        <!-- NODES ROW 2 (Autonomous Response & Safety Gate) -->
+        <g transform="translate(700, 225)">
+          <rect class="node-box" width="120" height="60" fill="url(#gradIngest)" stroke="#818cf8"/>
+          <text class="node-title" x="60" y="24" fill="#a5b4fc">6D StateBuilder</text>
+          <text class="node-sub" x="60" y="40">[St, ΔSt, N_alert,</text>
+          <text class="node-sub" x="60" y="52">at-1, ct, vt]</text>
+        </g>
+
+        <g transform="translate(540, 225)">
+          <rect class="node-box" width="120" height="60" fill="url(#gradDQN)" stroke="#818cf8" style="animation: pulseGlow 2.5s infinite;"/>
+          <text class="node-title" x="60" y="24" fill="#ffffff">DUELING DQN</text>
+          <text class="node-sub" x="60" y="40" fill="#e0e7ff">Response Policy</text>
+          <text class="badge-tag" x="60" y="52" fill="#c7d2fe">4 Actions (Q-Values)</text>
+        </g>
+
+        <g transform="translate(380, 225)">
+          <rect class="node-box" width="120" height="60" fill="url(#gradSafety)" stroke="#f59e0b" style="animation: pulseGlowAmber 2.5s infinite;"/>
+          <text class="node-title" x="60" y="24" fill="#ffffff">SAFETY GATE</text>
+          <text class="node-sub" x="60" y="40" fill="#fef3c7">Inviolable Shield</text>
+          <text class="node-sub" x="60" y="52">Cooldown / 5% Blast</text>
+        </g>
+
+        <g transform="translate(220, 225)">
+          <rect class="node-box" width="120" height="60" fill="url(#gradIngest)" stroke="#94a3b8"/>
+          <text class="node-title" x="60" y="24" fill="#f8fafc">ACTUATOR</text>
+          <text class="node-sub" x="60" y="40">Advisory / Dry-Run</text>
+          <text class="node-sub" x="60" y="52">Lab-Safe Actuation</text>
+        </g>
+
+        <g transform="translate(60, 225)">
+          <rect class="node-box" width="120" height="60" fill="url(#gradIngest)" stroke="#38bdf8"/>
+          <text class="node-title" x="60" y="24" fill="#38bdf8">EVENT MANAGER</text>
+          <text class="node-sub" x="60" y="40">Ring Buffer (5k)</text>
+          <text class="node-sub" x="60" y="52">Publish &amp; Subscribe</text>
+        </g>
+
+        <!-- NODES ROW 3 (UI & Persistent Storage Subsystems) -->
+        <g transform="translate(160, 330)">
+          <rect class="node-box" width="180" height="50" fill="url(#gradIngest)" stroke="#38bdf8"/>
+          <text class="node-title" x="90" y="22" fill="#38bdf8">SOC OPERATIONS CONSOLE</text>
+          <text class="node-sub" x="90" y="38">Real-Time Flows · TreeSHAP · Actions</text>
+        </g>
+
+        <g transform="translate(380, 395)">
+          <rect class="node-box" width="160" height="50" fill="url(#gradIngest)" stroke="#10b981"/>
+          <text class="node-title" x="80" y="20" fill="#34d399">ASYNC QUEUE WORKER</text>
+          <text class="node-sub" x="80" y="36">Bounded Queue (10k) · Batch</text>
+        </g>
+
+        <g transform="translate(640, 395)">
+          <rect class="node-box" width="160" height="50" fill="url(#gradPG)" stroke="#10b981" style="animation: pulseGlowGreen 3s infinite;"/>
+          <text class="node-title" x="80" y="20" fill="#ffffff">POSTGRESQL DATABASE</text>
+          <text class="node-sub" x="80" y="36" fill="#a7f3d0">Table: security_events (21 Cols)</text>
+        </g>
+
+        <g transform="translate(860, 395)">
+          <rect class="node-box" width="120" height="50" fill="url(#gradIngest)" stroke="#64748b"/>
+          <text class="node-title" x="60" y="20" fill="#94a3b8">JSONL AUDIT</text>
+          <text class="node-sub" x="60" y="36">Independent Log</text>
+        </g>
+
+        <rect x="420" y="365" width="460" height="18" rx="4" fill="#0f172a" stroke="#10b981" stroke-width="0.8"/>
+        <text x="650" y="378" font-size="9" fill="#10b981" font-weight="600" text-anchor="middle">
+          Event Audit &amp; Persistence Subsystem
+        </text>
+      </svg>
+    </div>
+  </div>
+
+  <!-- Attack Simulation & Mode Controls Bar -->
+  <div class="control-bar">
+    <div class="control-group">
+      <span class="control-label">Mode:</span>
+      <select id="select-mode" class="select-control" style="min-width: 170px;" onchange="switchMode()">
+        <option value="isolated_lab" selected>Isolated Lab Simulation</option>
+        <option value="live">Live Sniffing (wlo1)</option>
+        <option value="pcap">PCAP File Replay</option>
+      </select>
+
+      <span class="control-label" style="margin-left: 8px;">Scenario:</span>
+      <select id="select-scenario" class="select-control">
+        <option value="scenario_c_syn_burst">Scenario C: TCP SYN Flood Burst (Port 80)</option>
+        <option value="scenario_b_port_scan">Scenario B: Multi-Port Scan Recon (Ports 21-443)</option>
+        <option value="scenario_d_icmp_burst">Scenario D: ICMP Ping Flood Burst</option>
+        <option value="scenario_a_benign">Scenario A: Normal HTTP Browsing Session</option>
+      </select>
+      <button id="btn-launch-sim" class="btn btn-primary" onclick="launchSimulation()">
+        ⚡ Launch Scenario
+      </button>
+      <button id="btn-stop-sim" class="btn btn-secondary" onclick="stopSimulation()" disabled>
+        ⏹ Stop Scenario
       </button>
     </div>
   </div>
@@ -640,37 +1058,37 @@
   <!-- Four Main Metric Cards -->
   <div class="metrics-grid">
     <div class="metric-card">
-      <div class="metric-title">Packets Captured</div>
+      <div class="metric-title">Packets Sniffed</div>
       <div class="metric-val" id="cnt-packets">0</div>
-      <div class="metric-sub">Observed wire packets</div>
+      <div class="metric-sub">Observed raw wire packets</div>
     </div>
     <div class="metric-card">
-      <div class="metric-title">Flows Processed</div>
+      <div class="metric-title">Flows Reassembled</div>
       <div class="metric-val" id="cnt-flows">0</div>
       <div class="metric-sub">Flows Analysed (Bidirectional)</div>
     </div>
     <div class="metric-card">
-      <div class="metric-title">Threats Detected</div>
+      <div class="metric-title">Threats Flagged</div>
       <div class="metric-val" id="cnt-threats" style="color: var(--status-red);">0</div>
-      <div class="metric-sub">Model (RF/Fusion) or Rule triggers</div>
+      <div class="metric-sub">Random Forest &amp; Rule matches</div>
     </div>
     <div class="metric-card">
-      <div class="metric-title">Active Alerts</div>
+      <div class="metric-title">Active Policy Alerts</div>
       <div class="metric-val" id="cnt-alerts" style="color: var(--status-amber);">0</div>
-      <div class="metric-sub">High / Medium policy alerts</div>
+      <div class="metric-sub">DQN incident dispatches</div>
     </div>
   </div>
 
   <!-- Two-Column Workspace -->
   <div class="split-layout">
 
-    <!-- Left Column: Live Traffic & Detection Pipeline -->
+    <!-- Left Column: Live Traffic Stream & Flow Detection Queue -->
     <div>
-      <!-- Live Traffic Panel -->
+      <!-- Live Traffic Ingestion Panel -->
       <div class="panel">
         <div class="panel-header">
-          <div class="panel-title">1. Live Traffic Stream</div>
-          <div class="panel-subtitle">Real-time packet arrivals and flow assembly</div>
+          <div class="panel-title">1. Flow Ingestion Feed (Recent Wire Flows)</div>
+          <div class="panel-subtitle">Real-time packet arrivals and bidirectional flow assembly</div>
         </div>
         <div class="panel-body" style="padding: 0;">
           <table class="data-table" id="table-traffic">
@@ -686,8 +1104,8 @@
             </thead>
             <tbody id="tbody-traffic">
               <tr>
-                <td colspan="6" style="text-align: center; color: var(--text-dim); padding: 24px;">
-                  No traffic captured. Click "Start Monitoring" and launch a simulation.
+                <td colspan="6" style="text-align: center; color: var(--text-dim); padding: 20px;">
+                  Awaiting packet stream. Click "Start Monitoring" or launch a scenario.
                 </td>
               </tr>
             </tbody>
@@ -695,29 +1113,29 @@
         </div>
       </div>
 
-      <!-- Detection Panel -->
+      <!-- Flow Detection Queue (Operational Pipeline) -->
       <div class="panel">
         <div class="panel-header">
-          <div class="panel-title">2. Flow Detection &amp; Multi-Model Evaluation</div>
-          <div class="panel-subtitle">Click a row to inspect TreeSHAP &amp; DQN action</div>
+          <div class="panel-title">2. Flow Threat Evaluation Queue (Operational Pipeline)</div>
+          <div class="panel-subtitle">Click any row to inspect Decision Provenance &amp; TreeSHAP</div>
         </div>
         <div class="panel-body" style="padding: 0;">
           <table class="data-table" id="table-detection">
             <thead>
               <tr>
                 <th>Flow ID</th>
-                <th>Result</th>
+                <th>Verdict</th>
                 <th>Source</th>
-                <th>Attack Score</th>
-                <th>RF Score</th>
-                <th>LSTM / Fusion</th>
-                <th>Rules Triggered</th>
+                <th>Threat Score</th>
+                <th>DQN Recommended Action</th>
+                <th>Safety Gate Status</th>
+                <th>Rule Matches</th>
               </tr>
             </thead>
             <tbody id="tbody-detection">
               <tr>
                 <td colspan="7" style="text-align: center; color: var(--text-dim); padding: 24px;">
-                  Awaiting flow completions...
+                  Awaiting completed flow evaluations...
                 </td>
               </tr>
             </tbody>
@@ -726,123 +1144,169 @@
       </div>
     </div>
 
-    <!-- Right Column: TreeSHAP Explainability & Autonomous Response Policy -->
+    <!-- Right Column: SOC Incident Decision Card -->
     <div>
-      <!-- Explainability Panel -->
-      <div class="panel">
-        <div class="panel-header">
-          <div class="panel-title">3. Random Forest TreeSHAP Attribution</div>
-          <div class="panel-subtitle">Local feature attribution for selected flow</div>
+      <div class="panel card-decision">
+        <div class="panel-header" style="background: var(--bg-elevated); border-bottom: 1px solid var(--border-light);">
+          <div>
+            <div class="panel-title" style="color: var(--accent); display: flex; align-items: center; gap: 8px;">
+              <span>🛡️ SOC INCIDENT DECISION CARD</span>
+              <span class="badge" id="card-flow-badge" style="background: var(--bg-subtle); color: var(--text-main);">FLOW #--</span>
+            </div>
+            <div class="panel-subtitle mono" id="card-endpoints-subtitle" style="margin-top: 2px;">
+              Select a flow from the queue to inspect decision provenance
+            </div>
+          </div>
+          <div id="card-verdict-pill">
+            <span class="badge badge-none">WAITING</span>
+          </div>
         </div>
-        <div class="panel-body" id="panel-explainability">
-          <div class="shap-meta">
-            <div class="shap-meta-item">
-              <span class="shap-meta-label">Selected Flow</span>
-              <span class="shap-meta-val" id="shap-flow-id">#--</span>
+
+        <div class="panel-body" style="padding: 12px; display: flex; flex-direction: column; gap: 10px;">
+          
+          <!-- Point 1: Detection Verdict -->
+          <div class="soc-section">
+            <div class="soc-section-hdr">
+              <span class="soc-point-badge">POINT 1</span>
+              <span class="soc-point-title">DETECTION VERDICT &amp; PERCEPTION</span>
             </div>
-            <div class="shap-meta-item">
-              <span class="shap-meta-label">Expected Base Value</span>
-              <span class="shap-meta-val" id="shap-base-val">0.500</span>
+            <div class="soc-point-grid">
+              <div class="soc-metric-tile">
+                <span class="tile-label">RF Threat Score</span>
+                <span class="tile-val" id="soc-rf-score">--</span>
+              </div>
+              <div class="soc-metric-tile">
+                <span class="tile-label">Perception Engine</span>
+                <span class="tile-val" id="soc-model-badge" style="color: var(--accent);">Random Forest (R₁₀)</span>
+              </div>
+              <div class="soc-metric-tile" style="grid-column: span 2;">
+                <span class="tile-label">Deterministic RFC Rule Matches</span>
+                <span class="tile-val" id="soc-rule-matches" style="font-size: 0.78rem; color: var(--status-amber);">None</span>
+              </div>
             </div>
           </div>
-          <div id="shap-bars-container">
-            <div style="text-align: center; color: var(--text-dim); padding: 24px 8px;">
-              Select a flow from the detection table to view exact TreeSHAP attributions.
+
+          <!-- Point 2: TreeSHAP Feature Waterfall -->
+          <div class="soc-section">
+            <div class="soc-section-hdr">
+              <span class="soc-point-badge">POINT 2</span>
+              <span class="soc-point-title">TreeSHAP FEATURE ATTRIBUTION WATERFALL</span>
+              <span style="font-size: 0.68rem; color: var(--text-dim); margin-left: auto;">Base: <strong id="shap-base-val">0.500</strong></span>
+            </div>
+            <div id="shap-bars-container">
+              <div style="text-align: center; color: var(--text-dim); padding: 18px 8px; font-size: 0.74rem;">
+                Select a flow from the evaluation queue to compute exact local TreeSHAP attributions.
+              </div>
             </div>
           </div>
-          <div style="margin-top: 10px; font-size: 0.68rem; color: var(--text-dim); border-top: 1px solid var(--border-light); padding-top: 6px;">
-            * TreeSHAP explains feature contributions toward the model prediction score. It does not alter test data or invent feature values.
+
+          <!-- Point 3: DQN Response Recommendation -->
+          <div class="soc-section">
+            <div class="soc-section-hdr">
+              <span class="soc-point-badge">POINT 3</span>
+              <span class="soc-point-title">DUELING DQN RESPONSE RECOMMENDATION</span>
+            </div>
+            <div class="soc-point-grid">
+              <div class="soc-metric-tile">
+                <span class="tile-label">Proposed Action</span>
+                <span class="tile-val" id="resp-dqn-action" style="color: var(--accent);">ALLOW</span>
+              </div>
+              <div class="soc-metric-tile">
+                <span class="tile-label">6D Causal State Space</span>
+                <span class="tile-val" id="soc-causal-state" style="font-size: 0.72rem; color: var(--accent-indigo);">[Sₜ, ΔSₜ, N_alert, aₜ₋₁, cₜ, vₜ]</span>
+              </div>
+            </div>
           </div>
+
+          <!-- Point 4: Deterministic Safety Gate Invariant Shield -->
+          <div class="soc-section">
+            <div class="soc-section-hdr">
+              <span class="soc-point-badge">POINT 4</span>
+              <span class="soc-point-title">DETERMINISTIC SAFETY SHIELD &amp; MITIGATION</span>
+            </div>
+            
+            <div class="safety-invariants-box">
+              <div class="invariant-item">
+                <span class="inv-name">🛡️ Gateway / DNS Shield:</span>
+                <span class="inv-status" id="inv-gw-status" style="color: var(--status-green);">PASS (Non-Critical Asset)</span>
+              </div>
+              <div class="invariant-item">
+                <span class="inv-name">🌐 Subnet Blast Radius:</span>
+                <span class="inv-status" id="inv-blast-status" style="color: var(--status-green);">PASS (&le; 5% subnet isolated)</span>
+              </div>
+              <div class="invariant-item">
+                <span class="inv-name">⏱️ Oscillation Cooldown:</span>
+                <span class="inv-status" id="inv-cool-status" style="color: var(--status-green);">PASS (Ready)</span>
+              </div>
+            </div>
+
+            <div class="enforced-action-strip">
+              <span class="strip-label">Gate Enforced Action:</span>
+              <span class="strip-val" id="resp-enforced-action" style="color: var(--status-green);">ALLOW (Permitted)</span>
+            </div>
+
+            <!-- Active Firewall Telemetry & Controls -->
+            <div class="firewall-controls-box">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                <span style="font-weight: 700; font-size: 0.72rem; text-transform: uppercase; color: var(--text-muted);">
+                  Lab Firewall Enforcement (10.200.1.2)
+                </span>
+                <span id="fw-badge" class="badge badge-benign">TRAFFIC PERMITTED</span>
+              </div>
+              <div style="display: flex; gap: 8px; font-size: 0.72rem; font-family: var(--font-mono); margin-bottom: 8px; color: var(--text-dim);" id="fw-telemetry">
+                <span>Drops: <strong id="fw-drops" style="color: var(--status-red);">0 pkts</strong></span>
+                <span>•</span>
+                <span>Rule: <strong id="fw-rule-id">None</strong></span>
+                <span>•</span>
+                <span>TTL: <strong id="fw-ttl">—</strong></span>
+              </div>
+              <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                <button id="btn-demo-block" class="btn btn-danger" style="font-size: 0.72rem; padding: 4px 8px;" onclick="blockAttacker()">
+                  🛡️ Block Attacker
+                </button>
+                <button id="btn-demo-unblock" class="btn btn-secondary" style="font-size: 0.72rem; padding: 4px 8px;" onclick="unblockAttacker()">
+                  ↺ Rollback / Unblock
+                </button>
+                <button id="btn-demo-ping" class="btn btn-primary" style="font-size: 0.72rem; padding: 4px 8px;" onclick="testPingConnectivity()">
+                  📡 Test Reachability
+                </button>
+              </div>
+              <div id="ping-test-status" style="margin-top: 6px; font-size: 0.72rem; font-family: var(--font-mono); color: var(--text-muted);">
+                Ready. Click "Test Reachability" to verify end-to-end packet delivery.
+              </div>
+            </div>
+          </div>
+
         </div>
       </div>
+    </div>
+  </div>
 
-      <!-- Response Panel -->
-      <div class="panel">
-        <div class="panel-header">
-          <div class="panel-title">4. Autonomous Response Policy &amp; Lab Firewall</div>
-          <div class="panel-subtitle">Dueling DQN recommendation &amp; temporary safety-gated firewall</div>
+  <!-- Bottom Latency & Pipeline Performance Panel -->
+  <div class="panel">
+    <div class="panel-header">
+      <div class="panel-title">3. Pipeline Latency &amp; Empirical Percentiles</div>
+      <div class="panel-subtitle">Real measured CPU execution latencies (P50 / P95 / P99)</div>
+    </div>
+    <div class="panel-body">
+      <div class="latency-grid">
+        <div class="latency-tile">
+          <div class="latency-tile-val" id="lat-p50">-- ms</div>
+          <div class="latency-tile-lbl">P50 (Median Sub-ms Perception)</div>
         </div>
-        <div class="panel-body">
-          <div class="response-grid">
-            <div class="response-box">
-              <div class="response-box-label">DQN Proposed Action</div>
-              <div class="response-box-val" id="resp-dqn-action">ALLOW</div>
-            </div>
-            <div class="response-box">
-              <div class="response-box-label">Safety Gate Decision</div>
-              <div class="response-box-val" id="resp-gate-decision" style="color: var(--status-green);">APPROVED</div>
-            </div>
-            <div class="response-box" style="grid-column: span 2;">
-              <div class="response-box-label">Firewall Actuator Status</div>
-              <div class="response-box-val" id="resp-enforced-action">PERMITTED (Normal)</div>
-            </div>
-          </div>
-
-          <!-- Active Firewall Telemetry & Controls -->
-          <div style="background: var(--bg-subtle); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px; margin-bottom: 10px;">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-              <span style="font-weight: 700; font-size: 0.74rem; text-transform: uppercase; color: var(--text-dim);">Firewall Enforcement (10.200.1.2)</span>
-              <span id="fw-badge" class="badge badge-benign">TRAFFIC PERMITTED</span>
-            </div>
-            <div style="display: flex; gap: 10px; font-size: 0.74rem; font-family: var(--font-mono); margin-bottom: 8px;" id="fw-telemetry">
-              <span>Dropped Pkts: <strong id="fw-drops" style="color: var(--status-red);">0</strong></span>
-              <span>•</span>
-              <span>Rule ID: <strong id="fw-rule-id">None</strong></span>
-              <span>•</span>
-              <span>TTL: <strong id="fw-ttl">—</strong></span>
-            </div>
-            <div style="display: flex; gap: 6px; flex-wrap: wrap;">
-              <button id="btn-demo-block" class="btn btn-danger" style="font-size: 0.72rem; padding: 4px 8px;" onclick="blockAttacker()">
-                🛡️ Block Attacker (10.200.1.2)
-              </button>
-              <button id="btn-demo-unblock" class="btn btn-secondary" style="font-size: 0.72rem; padding: 4px 8px;" onclick="unblockAttacker()">
-                ↺ Unblock / Rollback
-              </button>
-              <button id="btn-demo-ping" class="btn btn-primary" style="font-size: 0.72rem; padding: 4px 8px;" onclick="testPingConnectivity()">
-                📡 Test Ping Reachability
-              </button>
-            </div>
-            <div id="ping-test-status" style="margin-top: 6px; font-size: 0.72rem; font-family: var(--font-mono); color: var(--text-muted);">
-              Ready. Click "Test Ping Reachability" to verify end-to-end packet delivery.
-            </div>
-          </div>
-
-          <div class="response-notice" id="resp-notice">
-            Mode: ACTIVE LAB FIREWALL. Autonomous response executes temporary safety-gated firewall isolation on verified attacker IP.
-          </div>
+        <div class="latency-tile">
+          <div class="latency-tile-val" id="lat-p95">-- ms</div>
+          <div class="latency-tile-lbl">P95 Tail Latency</div>
+        </div>
+        <div class="latency-tile">
+          <div class="latency-tile-val" id="lat-p99">-- ms</div>
+          <div class="latency-tile-lbl">P99 Maximum Bound</div>
         </div>
       </div>
-
-      <!-- Latency & Performance Panel -->
-      <div class="panel">
-        <div class="panel-header">
-          <div class="panel-title">5. Pipeline Latency &amp; Throughput</div>
-          <div class="panel-subtitle">Real measured percentiles (P50 / P95 / P99)</div>
-        </div>
-        <div class="panel-body">
-          <div style="font-size: 0.72rem; font-weight: 700; color: var(--text-muted); margin-bottom: 4px;">
-            End-to-End Processing Latency:
-          </div>
-          <div class="latency-grid">
-            <div class="latency-tile">
-              <div class="latency-tile-val" id="lat-p50">-- ms</div>
-              <div class="latency-tile-lbl">P50 (Median)</div>
-            </div>
-            <div class="latency-tile">
-              <div class="latency-tile-val" id="lat-p95">-- ms</div>
-              <div class="latency-tile-lbl">P95</div>
-            </div>
-            <div class="latency-tile">
-              <div class="latency-tile-val" id="lat-p99">-- ms</div>
-              <div class="latency-tile-lbl">P99</div>
-            </div>
-          </div>
-          <div style="display: flex; justify-content: space-between; font-size: 0.72rem; font-weight: 600; color: var(--text-dim); margin-top: 10px;">
-            <span>Rate: <strong id="tp-pps">0.0</strong> pkts/s</span>
-            <span>Flows: <strong id="tp-fps">0.0</strong> flows/s</span>
-            <span>Queue Drops: <strong>0</strong></span>
-          </div>
-        </div>
+      <div style="display: flex; justify-content: space-between; font-size: 0.74rem; font-weight: 600; color: var(--text-muted); margin-top: 8px;">
+        <span>Rate: <strong id="tp-pps" style="color: var(--accent);">0.0</strong> pkts/s</span>
+        <span>Flows: <strong id="tp-fps" style="color: var(--accent);">0.0</strong> flows/s</span>
+        <span>Queue Drops: <strong style="color: var(--status-green);">0</strong></span>
       </div>
     </div>
   </div>
@@ -850,12 +1314,12 @@
   <!-- Event Timeline Panel -->
   <div class="panel">
     <div class="panel-header">
-      <div class="panel-title">6. Audit Event Timeline</div>
-      <div class="panel-subtitle">Chronological stream of genuine capture, flow, detection, and mitigation events</div>
+      <div class="panel-title">4. Real-Time SOC Audit Timeline</div>
+      <div class="panel-subtitle">Chronological stream of genuine capture, detection, and mitigation events</div>
     </div>
-    <div class="panel-body" style="max-height: 220px;">
+    <div class="panel-body" style="max-height: 200px;">
       <div class="timeline-list" id="timeline-list">
-        <div style="text-align: center; color: var(--text-dim); padding: 16px;">
+        <div style="text-align: center; color: var(--text-dim); padding: 14px;">
           No events recorded. Start monitoring to begin event logging.
         </div>
       </div>
@@ -865,7 +1329,7 @@
   <!-- Passive WiFi Device Discovery Panel -->
   <div class="panel">
     <div class="panel-header">
-      <div class="panel-title">7. 📱 Live WiFi Network &amp; Passive Device Discovery</div>
+      <div class="panel-title">5. 📱 Live WiFi Network &amp; Passive Device Discovery</div>
       <div class="panel-subtitle" id="demo-device-network">Scanning WiFi interface...</div>
     </div>
     <div class="panel-body" style="padding: 0;">

@@ -49,8 +49,6 @@ def _write_attack_pcap(path: Path) -> None:
 
 def test_dashboard_files_exist():
     assert DASHBOARD_DIR.exists()
-    assert (DASHBOARD_DIR / "index.html").is_file()
-    assert (DASHBOARD_DIR / "app.js").is_file()
     assert (DASHBOARD_DIR / "demo.html").is_file()
     assert (DASHBOARD_DIR / "demo.js").is_file()
     assert (DASHBOARD_DIR / "server.py").is_file()

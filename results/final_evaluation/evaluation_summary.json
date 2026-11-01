@@ -1,7 +1,7 @@
 {
-  "timestamp": "2026-10-31T05:41:28.237001+00:00",
+  "timestamp": "2026-10-31T06:50:23.466996+00:00",
   "total_records": 10000,
-  "evaluation_duration_s": 2.043,
+  "evaluation_duration_s": 2.033,
   "benchmark": "cicids2017",
   "contract": "R10",
   "models": {

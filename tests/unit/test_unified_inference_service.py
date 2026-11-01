@@ -25,7 +25,7 @@ def sample_r10_features():
 
 
 def test_sequence_buffer_manager():
-    """Verify SequenceBufferManager isolates sessions and returns sequence only at T=5."""
+    """Verify SequenceBufferManager isolates sessions and tracks buffer lengths."""
     mgr = SequenceBufferManager(seq_len=5)
     key_a = "192.168.1.10:80"
     key_b = "192.168.1.20:443"
@@ -52,50 +52,37 @@ def test_sequence_buffer_manager():
     assert seq_a.shape == (1, 5, 10)
 
 
-def test_unified_inference_service_rf_only(sample_r10_features):
-    """Verify single-flow inference produces RF output when sequence is incomplete."""
+def test_unified_inference_service_rf(sample_r10_features):
+    """Verify single-flow inference produces RF output."""
     service = UnifiedInferenceService()
     res = service.infer(
         features=sample_r10_features,
         session_key="single_flow_session",
         benchmark="cicids2017",
+        primary_detector="random_forest",
     )
     assert res.inference_source == "RANDOM_FOREST"
     assert res.rf_score >= 0.0
     assert res.lstm_score is None
     assert res.fusion_score is None
-    assert res.sequence_length_available == 1
     assert res.latency_ms > 0.0
 
 
-def test_unified_inference_service_progression_to_fusion(sample_r10_features):
-    """Verify streaming 5 flows on one session key transitions from RF to RF+LSTM Fusion."""
+def test_unified_inference_service_xgboost(sample_r10_features):
+    """Verify single-flow inference produces XGBoost output when selected."""
     service = UnifiedInferenceService()
-    sess = "continuous_session_1"
-
-    results = []
-    for _ in range(5):
-        res = service.infer(
-            features=sample_r10_features,
-            session_key=sess,
-            benchmark="cicids2017",
-        )
-        results.append(res)
-
-    # Flows 1..4 are RF only
-    for r in results[:4]:
-        assert r.inference_source == "RANDOM_FOREST"
-        assert r.lstm_score is None
-
-    # Flow 5 has complete sequence and uses Fusion
-    r5 = results[4]
-    assert r5.sequence_length_available == 5
-    assert r5.inference_source == "RF+LSTM_FUSION"
-    assert r5.lstm_score is not None
-    assert r5.fusion_score is not None
-    # Verify fusion formula: S = 0.5 * rf + 0.5 * lstm
-    expected_fusion = 0.5 * r5.rf_score + 0.5 * r5.lstm_score
-    assert abs(r5.fusion_score - expected_fusion) < 1e-3
+    res = service.infer(
+        features=sample_r10_features,
+        session_key="single_flow_session_xgb",
+        benchmark="cicids2017",
+        primary_detector="xgboost",
+    )
+    assert res.inference_source == "XGBOOST"
+    assert res.xgb_score is not None
+    assert res.attack_score == res.xgb_score
+    assert res.lstm_score is None
+    assert res.fusion_score is None
+    assert res.latency_ms > 0.0
 
 
 def test_unified_inference_feature_validation(sample_r10_features):

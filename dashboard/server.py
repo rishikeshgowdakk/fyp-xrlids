@@ -110,9 +110,13 @@ BENCHMARK_CONFIGS = {
         "short_name": "CIC-IDS2017",
         "exp_dir": REPO_ROOT / "results" / "experiments" / "EXP-P1-CIC2017-R10-001",
         "contract": "R10 (10 features)",
-        "test_population": "355,833 test flows",
-        "accuracy_fusion": "99.06%",
-        "f1_fusion": "0.9745",
+        "test_population": "355,865 test flows",
+        "accuracy_rf": "97.89%",
+        "f1_rf": "0.9515",
+        "accuracy_xgb": "98.92%",
+        "f1_xgb": "0.9585",
+        "accuracy_fusion": "98.92%",
+        "f1_fusion": "0.9585",
         "role": "Primary flagship; Dueling DQN autonomous response policy trained on these flow states.",
         "description": "Enterprise lab benchmark containing Friday DDoS, Wednesday DoS (Hulk/Slowloris), and PortScan attacks.",
     },
@@ -122,11 +126,15 @@ BENCHMARK_CONFIGS = {
         "short_name": "CSE-CIC-IDS2018",
         "exp_dir": REPO_ROOT / "results" / "experiments" / "EXP-P1-CSE2018-R10-MULTI-001",
         "contract": "R10 (10 features)",
-        "test_population": "1,662,419 test flows",
-        "accuracy_fusion": "99.12%",
-        "f1_fusion": "0.9603",
-        "role": "Large-scale AWS enterprise cloud testbed; 16M raw flows evaluated with Policy A deduplication.",
-        "description": "Amazon AWS infrastructure with 500 victim servers and diverse attack fleets.",
+        "test_population": "1,662,459 test flows",
+        "accuracy_rf": "95.83%",
+        "f1_rf": "0.8284",
+        "accuracy_xgb": "98.17%",
+        "f1_xgb": "0.9164",
+        "accuracy_fusion": "98.17%",
+        "f1_fusion": "0.9164",
+        "role": "Large-scale AWS enterprise cloud testbed; 8.3M deduplicated flows across all 10 days.",
+        "description": "Amazon AWS infrastructure with 500 victim servers and diverse multi-day attack fleets.",
     },
     "unswnb15": {
         "id": "unswnb15",
@@ -134,9 +142,13 @@ BENCHMARK_CONFIGS = {
         "short_name": "UNSW-NB15",
         "exp_dir": REPO_ROOT / "results" / "experiments" / "EXP-P1-UNSWNB15-R10-MULTI-001",
         "contract": "R4 (4 features)",
-        "test_population": "24,496 test flows",
-        "accuracy_fusion": "89.96%",
-        "f1_fusion": "0.8970",
+        "test_population": "24,504 test flows",
+        "accuracy_rf": "85.90%",
+        "f1_rf": "0.8351",
+        "accuracy_xgb": "86.83%",
+        "f1_xgb": "0.8471",
+        "accuracy_fusion": "86.83%",
+        "f1_fusion": "0.8471",
         "role": "Sensor schema degradation & cross-dataset transfer study (Argus flow exporter omitted TCP flags).",
         "description": "Australian Cyber Security Centre benchmark evaluated under degraded 4-feature contract.",
     },
@@ -147,6 +159,10 @@ BENCHMARK_CONFIGS = {
         "exp_dir": REPO_ROOT / "results" / "experiments" / "EXP-P1-CSE2018-TEMPORAL-R10-001",
         "contract": "R10 (10 features)",
         "test_population": "1,631,630 test flows",
+        "accuracy_rf": "95.83%",
+        "f1_rf": "0.8284",
+        "accuracy_xgb": "98.17%",
+        "f1_xgb": "0.9164",
         "accuracy_fusion": "96.33%",
         "f1_fusion": "0.0113",
         "role": "Chronological future-day holdout; empirical demonstration of out-of-distribution temporal generalization collapse.",
@@ -745,8 +761,13 @@ class LiveSession:
                 "attack_score": target_flow.get("attack_score"),
                 "prediction_label": target_flow.get("prediction_label"),
                 "detection_source": target_flow.get("detection_source"),
-                "dqn_action": target_flow.get("dqn_action"),
-                "enforced_action": target_flow.get("enforced_action"),
+                "dqn_action": target_flow.get("dqn_action") or "ALLOW",
+                "enforced_action": target_flow.get("enforced_action") or "ALLOW",
+                "safety_override": target_flow.get("safety_override", False),
+                "override_reason": target_flow.get("override_reason"),
+                "rule_matches": target_flow.get("rule_matches", []),
+                "src_endpoint": target_flow.get("src_endpoint", ""),
+                "dst_endpoint": target_flow.get("dst_endpoint", ""),
                 "base_value": explanation.get("base_value", 0.5),
                 "top_features": explanation.get("features", []),
                 "attributions": explanation.get("attributions", []),
@@ -861,6 +882,12 @@ class LiveSession:
                         "rule_matches": f.get("rule_matches", []),
                         "model_used": "RandomForest_CICIDS2017",
                         "timestamp": f.get("timestamp", ""),
+                        "src_endpoint": f.get("src_endpoint", ""),
+                        "dst_endpoint": f.get("dst_endpoint", ""),
+                        "dqn_action": f.get("dqn_action") or "ALLOW",
+                        "enforced_action": f.get("enforced_action") or "ALLOW",
+                        "safety_override": f.get("safety_override", False),
+                        "override_reason": f.get("override_reason"),
                     }
                     for f in recent_flows
                 ],
@@ -1718,14 +1745,10 @@ class DashboardHandler(BaseHTTPRequestHandler):
         parsed = urlparse(self.path)
         path = parsed.path
 
-        if path in ("/", "/index.html"):
-            self.serve_file(DASHBOARD_DIR / "index.html", "text/html; charset=utf-8")
-        elif path in ("/demo", "/demo.html"):
+        if path in ("/", "/index.html", "/demo", "/demo.html"):
             self.serve_file(DASHBOARD_DIR / "demo.html", "text/html; charset=utf-8")
-        elif path == "/demo.js":
+        elif path in ("/demo.js", "/app.js"):
             self.serve_file(DASHBOARD_DIR / "demo.js", "application/javascript; charset=utf-8")
-        elif path == "/app.js":
-            self.serve_file(DASHBOARD_DIR / "app.js", "application/javascript; charset=utf-8")
         elif path == "/api/data":
             query = parse_qs(parsed.query)
             bench = query.get("benchmark", ["cicids2017"])[0]

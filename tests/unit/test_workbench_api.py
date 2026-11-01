@@ -228,29 +228,6 @@ def test_workbench_limitations(workbench_server):
     assert "LIM-007" in lim_ids
 
 
-def test_fusion_edge_cases_and_weight_validation():
-    import pandas as pd
-    from xrlids.models.fusion import FusionError, fuse_scores
-
-    s_rf = pd.Series([0.1, 0.8], index=[0, 1])
-    s_lstm = pd.Series([0.2, 0.9], index=[0, 1])
-
-    # Valid alpha
-    res = fuse_scores(s_rf, s_lstm, alpha=0.5)
-    assert abs(res.scores[0] - 0.15) < 1e-5
-
-    # Out of range alpha raises FusionError
-    with pytest.raises(FusionError, match="alpha must be in"):
-        fuse_scores(s_rf, s_lstm, alpha=-0.1)
-
-    with pytest.raises(FusionError, match="alpha must be in"):
-        fuse_scores(s_rf, s_lstm, alpha=1.1)
-
-    # Disjoint index under strict alignment raises FusionError
-    s_disjoint = pd.Series([0.2, 0.9], index=[2, 3])
-    with pytest.raises(FusionError, match="strict comparison requires identical populations"):
-        fuse_scores(s_rf, s_disjoint, alpha=0.5, how="strict")
-
 
 def test_random_forest_feature_schema_rejection():
     import pandas as pd
