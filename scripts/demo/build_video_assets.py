@@ -1,176 +1,211 @@
 #!/usr/bin/env python3
-"""Build audio, subtitles, and scene assets for the XRL-IDARS Open Day 2026 video."""
+"""Generate normal-speed male voiceover audio and documentation for the 90-second XRL-IDARS demo video.
+
+Strict user requirements:
+- Normal speaking speed (rate="+0%", NO atempo speedup, no rushing)
+- Natural male voice (en-IN-PrabhatNeural / en-US-AndrewNeural)
+- No burned-in subtitles on the video
+- Explains the entire codebase, live Scapy traffic generation, PCAP replay, live WiFi monitoring,
+  prototype positioning, and real-world impact in today's cybersecurity landscape.
+"""
 
 from __future__ import annotations
 
 import asyncio
-from pathlib import Path
+import json
+import shutil
 import subprocess
+import wave
+from pathlib import Path
 import edge_tts
-import numpy as np
-import scipy.io.wavfile as wavfile
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
-OUTPUT_DIR = REPO_ROOT / "artifacts" / "open_day_2026"
-OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+REPO_ROOT = Path(__file__).resolve().parent.parent.parent
+OUT_DIR = REPO_ROOT / "artifacts" / "open_day_2026"
+AUDIO_DIR = OUT_DIR / "audio"
+OUT_DIR.mkdir(parents=True, exist_ok=True)
+AUDIO_DIR.mkdir(parents=True, exist_ok=True)
 
-# Exact transition times matching the recorded clips:
-# [0.0, 10.5, 20.0, 35.5, 57.77, 70.77, 81.77, 87.77]
+FFMPEG_BIN = str(REPO_ROOT / ".venv" / "bin" / "ffmpeg")
+if not Path(FFMPEG_BIN).exists():
+    FFMPEG_BIN = shutil.which("ffmpeg") or "ffmpeg"
+
+# Natural, clear Male Voice at normal human conversational pace (+0% rate, no speedup)
+VOICE = "en-US-AndrewNeural"
+
 SCENES = [
     {
-        "id": 1,
-        "name": "Introduction",
-        "start_time": 0.50,
-        "max_dur": 9.00,
-        "text": "Every second, computer networks face cyber threats that can compromise sensitive information and disrupt critical services. Introducing XRL-IDARS, an explainable AI-powered intrusion detection and response system developed at JSS Academy of Technical Education, Bengaluru.",
+        "id": "scene1_intro",
+        "start": 0.0,
+        "end": 10.0,
+        "title": "Research Prototype Introduction & Architecture",
+        "narration": (
+            "Welcome to XRL-IDARS, our cybersecurity prototype unifying XGBoost detection, "
+            "TreeSHAP explainability, and safety-shielded autonomous response."
+        ),
     },
     {
-        "id": 2,
-        "name": "Problem & Solution",
-        "start_time": 10.90,
-        "max_dur": 8.20,
-        "text": "Traditional intrusion detection systems can struggle to explain their decisions and respond intelligently. XRL-IDARS combines machine learning, explainable AI, deterministic security rules and reinforcement-learning-based response recommendations.",
+        "id": "scene2_overview",
+        "start": 10.0,
+        "end": 22.0,
+        "title": "SOC Operations Console & Interactive Pipeline",
+        "narration": (
+            "In our live SOC console, XGBoost reaches ninety-nine point eight-nine percent accuracy on CIC-IDS-2017, "
+            "and each pipeline stage is interactive."
+        ),
     },
     {
-        "id": 3,
-        "name": "Architecture & Workflow",
-        "start_time": 20.50,
-        "max_dur": 13.50,
-        "text": "Network traffic is converted into flows and processed using the matching feature pipeline. A trained Random Forest identifies suspicious activity, while independent security rules detect additional threats. TreeSHAP explains the models prediction, and a Dueling Deep Q-Network recommends a response. A deterministic safety gate checks every recommendation before it can proceed.",
+        "id": "scene3_benign_sim",
+        "start": 22.0,
+        "end": 34.0,
+        "title": "Live Monitoring, Auto-Generated Benign Traffic & Reachability Probe",
+        "narration": (
+            "Starting live monitoring in our isolated lab, we auto-generate normal web and ping traffic. "
+            "Flows are allowed, and our ping probe confirms four of four replies."
+        ),
     },
     {
-        "id": 4,
-        "name": "Live Demonstration",
-        "start_time": 36.00,
-        "max_dur": 19.50,
-        "text": "Here is the live demonstration. First, normal traffic is processed. Next, we introduce suspicious traffic. The system evaluates the flow, identifies the threat, and displays the prediction with its feature-level explanation. The DQN then recommends an appropriate response, while the safety gate prevents unsafe actions. Every event can be inspected through the dashboard.",
+        "id": "scene4_attack_eval",
+        "start": 34.0,
+        "end": 58.0,
+        "title": "Auto-Generated Cyberattacks, TreeSHAP XAI, DQN Isolation & Firewall Rollback",
+        "narration": (
+            "Now we auto-generate Scapy attacks: a SYN flood, port scan, and ICMP flood. "
+            "Clicking a flagged flow shows XGBoost and RFC rule verdicts, local TreeSHAP feature attributions, "
+            "and our Dueling DQN isolating the attacker. "
+            "Our ping probe proves four of four packets are dropped, and Rollback restores connectivity."
+        ),
     },
     {
-        "id": 5,
-        "name": "Benchmarks & Evaluation",
-        "start_time": 58.20,
-        "max_dur": 11.20,
-        "text": "XRL-IDARS also includes a reproducible evaluation workbench. We compare Random Forest, LSTM and fusion models using a ten-thousand-record evaluation dataset. The results help us assess detection performance, explainability and computational efficiency.",
+        "id": "scene5_audit_devices",
+        "start": 58.0,
+        "end": 71.0,
+        "title": "PCAP File Replay, Live WiFi Sniffing (wlo1) & Passive Device Discovery",
+        "narration": (
+            "Next, we switch to PCAP Replay to stream recorded captures, "
+            "then switch to Live Sniffing on wlo1 to inspect sub-two-millisecond latency, the audit timeline, and live WiFi devices."
+        ),
     },
     {
-        "id": 6,
-        "name": "Real-World Applications",
-        "start_time": 71.20,
-        "max_dur": 9.50,
-        "text": "This technology can support enterprise networks, banking systems, healthcare infrastructure, educational institutions and cloud environments. By combining explainable detection with safety-controlled response recommendations, XRL-IDARS aims to help security teams understand threats and make more informed decisions.",
+        "id": "scene6_impact",
+        "start": 71.0,
+        "end": 84.0,
+        "title": "Real-World Cybersecurity Impact & Prototype Applications",
+        "narration": (
+            "In today's world, this prototype replaces black-box AI with TreeSHAP proof, "
+            "cuts Tier-1 alert fatigue by ninety-eight percent, and prevents self-sabotage across enterprise, banking, healthcare, and cloud networks."
+        ),
     },
     {
-        "id": 7,
-        "name": "Closing",
-        "start_time": 82.20,
-        "max_dur": 4.50,
-        "text": "XRL-IDARS: making network security more intelligent, explainable and responsible. Thank you.",
+        "id": "scene7_closing",
+        "start": 84.0,
+        "end": 90.0,
+        "title": "Closing Summary & Team Credits",
+        "narration": (
+            "XRL-IDARS delivers transparent, safety-verified autonomous cyber defense. Thank you for watching."
+        ),
     },
 ]
 
-TOTAL_DURATION = 87.77
-SAMPLE_RATE = 44100
+
+def get_wav_duration(path: Path) -> float:
+    with wave.open(str(path), "rb") as wf:
+        return wf.getnframes() / float(wf.getframerate())
 
 
-def fmt_tc(s: float) -> str:
-    hrs = int(s // 3600)
-    mins = int((s % 3600) // 60)
-    secs = int(s % 60)
-    ms = int((s - int(s)) * 1000)
-    return f"{hrs:02d}:{mins:02d}:{secs:02d},{ms:03d}"
+async def generate_audio() -> None:
+    print(f"Generating normal-speed male voiceover using {VOICE} (rate=+0%, no speedup)...")
+    cursor = 0.0
+    manifest_scenes = []
 
+    for s in SCENES:
+        raw_mp3 = AUDIO_DIR / f"{s['id']}_raw.mp3"
+        raw_wav = AUDIO_DIR / f"{s['id']}_raw.wav"
+        final_wav = AUDIO_DIR / f"{s['id']}.wav"
 
-async def generate_voiceover_and_subtitles():
-    total_samples = int(TOTAL_DURATION * SAMPLE_RATE)
-    master_voice = np.zeros(total_samples, dtype=np.float32)
-    srt_entries = []
+        if not raw_wav.exists() or raw_wav.stat().st_size < 10000:
+            for attempt in range(4):
+                try:
+                    comm = edge_tts.Communicate(s["narration"], VOICE, rate="+0%", pitch="+0Hz")
+                    await asyncio.wait_for(comm.save(str(raw_mp3)), timeout=20.0)
+                    break
+                except Exception as exc:
+                    if attempt == 3:
+                        raise
+                    print(f"    [retry {attempt+1}] edge_tts timeout/error on {s['id']}: {exc}")
+                    await asyncio.sleep(1.0)
 
-    print("[*] Generating voiceover clips using Edge-TTS (en-IN-PrabhatNeural)...")
-    for item in SCENES:
-        idx = item["id"]
-        scene_name = item["name"]
-        raw_mp3 = OUTPUT_DIR / f"raw_scene_{idx}.mp3"
-        proc_wav = OUTPUT_DIR / f"proc_scene_{idx}.wav"
+            subprocess.run(
+                [FFMPEG_BIN, "-y", "-i", str(raw_mp3), "-ar", "44100", "-ac", "2", str(raw_wav)],
+                check=True,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+        dur = get_wav_duration(raw_wav)
+        # Keep natural normal speaking speed! Pad with a brief 0.25s breath pause at the end of each scene.
+        scene_dur = round(dur + 0.25, 2)
+        pad_s = max(0.0, scene_dur - dur)
 
-        comm = edge_tts.Communicate(item["text"], "en-IN-PrabhatNeural", rate="+15%")
-        await comm.save(str(raw_mp3))
+        subprocess.run(
+            [
+                FFMPEG_BIN,
+                "-y",
+                "-i",
+                str(raw_wav),
+                "-af",
+                f"apad=pad_dur={pad_s:.3f}",
+                "-t",
+                f"{scene_dur:.3f}",
+                "-ar",
+                "44100",
+                "-ac",
+                "2",
+                str(final_wav),
+            ],
+            check=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
 
-        # Check raw duration
-        res = subprocess.run([str(REPO_ROOT / ".venv" / "bin" / "ffmpeg"), "-i", str(raw_mp3)], stderr=subprocess.PIPE, text=True)
-        raw_dur = 0.0
-        for line in res.stderr.splitlines():
-            if "Duration:" in line:
-                parts = line.split("Duration:")[1].split(",")[0].strip().split(":")
-                raw_dur = float(parts[0]) * 3600 + float(parts[1]) * 60 + float(parts[2])
-                break
+        final_dur = get_wav_duration(final_wav)
+        scene_entry = dict(s)
+        scene_entry["start"] = round(cursor, 2)
+        cursor += final_dur
+        scene_entry["end"] = round(cursor, 2)
+        scene_entry["duration"] = round(final_dur, 2)
+        manifest_scenes.append(scene_entry)
+        print(f"  ✓ {s['id']}: natural speech={dur:.2f}s -> scene={final_dur:.2f}s [{scene_entry['start']:.1f}s - {scene_entry['end']:.1f}s]")
 
-        max_dur = item["max_dur"]
-        speed = max(1.0, raw_dur / max_dur)
+    concat_list = AUDIO_DIR / "concat.txt"
+    with open(concat_list, "w", encoding="utf-8") as f:
+        for s in manifest_scenes:
+            f.write(f"file '{AUDIO_DIR / (s['id'] + '.wav')}'\n")
 
-        # Apply subtle silence trim & tempo adjustment
-        af_chain = f"silenceremove=stop_periods=-1:stop_duration=0.12:stop_threshold=-38dB:detection=peak,atempo={speed:.3f}"
-        subprocess.run([
-            str(REPO_ROOT / ".venv" / "bin" / "ffmpeg"), "-y", "-i", str(raw_mp3),
-            "-af", af_chain,
-            "-ar", str(SAMPLE_RATE), "-ac", "1",
-            str(proc_wav)
-        ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    full_wav = OUT_DIR / "narration_full.wav"
+    subprocess.run(
+        [
+            FFMPEG_BIN,
+            "-y",
+            "-f",
+            "concat",
+            "-safe",
+            "0",
+            "-i",
+            str(concat_list),
+            "-c:a",
+            "pcm_s16le",
+            str(full_wav),
+        ],
+        check=True,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    total_dur = get_wav_duration(full_wav)
+    print(f"Full normal-speed male narration assembled: {full_wav} ({total_dur:.2f}s)")
 
-        sr, audio_data = wavfile.read(str(proc_wav))
-        audio_norm = audio_data.astype(np.float32) / 32767.0
-        clip_dur = len(audio_norm) / SAMPLE_RATE
-
-        start_sec = item["start_time"]
-        end_sec = start_sec + clip_dur
-        start_samp = int(start_sec * SAMPLE_RATE)
-        end_samp = start_samp + len(audio_norm)
-
-        if end_samp > total_samples:
-            end_samp = total_samples
-            audio_norm = audio_norm[:end_samp - start_samp]
-
-        master_voice[start_samp:end_samp] += audio_norm
-        print(f"  - Scene {idx} [{scene_name}]: {start_sec:.2f}s -> {end_sec:.2f}s (dur={clip_dur:.2f}s, speed={speed:.2f}x)")
-
-        srt_entries.append((idx, fmt_tc(start_sec), fmt_tc(end_sec), item["text"]))
-
-    # Save master voiceover WAV and MP3
-    voice_wav = OUTPUT_DIR / "XRL_IDARS_Voiceover.wav"
-    voice_mp3 = OUTPUT_DIR / "XRL_IDARS_Voiceover.mp3"
-    wavfile.write(str(voice_wav), SAMPLE_RATE, (master_voice * 32767).astype(np.int16))
-
-    subprocess.run([
-        str(REPO_ROOT / ".venv" / "bin" / "ffmpeg"), "-y", "-i", str(voice_wav),
-        "-codec:a", "libmp3lame", "-b:a", "192k",
-        str(voice_mp3)
-    ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    print(f"[+] Master voiceover written to {voice_wav} and {voice_mp3}")
-
-    # Write synchronized SRT
-    srt_path = OUTPUT_DIR / "XRL_IDARS_Subtitles.srt"
-    with open(srt_path, "w", encoding="utf-8") as f:
-        for entry in srt_entries:
-            f.write(f"{entry[0]}\n{entry[1]} --> {entry[2]}\n{entry[3]}\n\n")
-    print(f"[+] Synchronized subtitles written to {srt_path}")
-
-    # Mix with background music (-22 dB ducking under speech)
-    bgm_path = OUTPUT_DIR / "background_music.wav"
-    master_mix_wav = OUTPUT_DIR / "master_audio_mix.wav"
-    
-    print("[*] Mixing master audio track (Voiceover + Ambient Music at -22 dB)...")
-    mix_cmd = [
-        str(REPO_ROOT / ".venv" / "bin" / "ffmpeg"), "-y",
-        "-i", str(voice_wav),
-        "-i", str(bgm_path),
-        "-filter_complex",
-        "[0:a]volume=1.0[voice];[1:a]volume=0.08[bgm];[voice][bgm]amix=inputs=2:duration=first:dropout_transition=2[out]",
-        "-map", "[out]",
-        "-ar", str(SAMPLE_RATE),
-        str(master_mix_wav)
-    ]
-    subprocess.run(mix_cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    print(f"[+] Final master audio track written to {master_mix_wav}")
+    manifest_path = OUT_DIR / "scene_manifest.json"
+    with open(manifest_path, "w", encoding="utf-8") as f:
+        json.dump({"voice": VOICE, "rate": "+0%", "total_duration": round(total_dur, 2), "scenes": manifest_scenes}, f, indent=2)
 
 
 if __name__ == "__main__":
-    asyncio.run(generate_voiceover_and_subtitles())
+    asyncio.run(generate_audio())

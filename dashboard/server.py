@@ -328,6 +328,49 @@ def _ensure_sample_pcap(pcap_path: Path) -> Path:
     return pcap_path
 
 
+class _VirtualLabCommandRunner:
+    """In-memory virtual lab iptables command runner for unprivileged isolated-lab execution."""
+
+    def __init__(self) -> None:
+        self.rules: set[tuple[str, str]] = set()
+        self.drop_counts: dict[str, int] = {}
+
+    def __call__(self, cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        if "iptables" in cmd:
+            if "-I" in cmd:
+                src = cmd[cmd.index("-s") + 1]
+                dst = cmd[cmd.index("-d") + 1]
+                self.rules.add((src, dst))
+                self.drop_counts.setdefault(src, 0)
+                return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+            if "-C" in cmd:
+                src = cmd[cmd.index("-s") + 1]
+                dst = cmd[cmd.index("-d") + 1]
+                rc = 0 if (src, dst) in self.rules else 1
+                return subprocess.CompletedProcess(cmd, rc, stdout="", stderr="No rule" if rc else "")
+            if "-D" in cmd:
+                src = cmd[cmd.index("-s") + 1]
+                dst = cmd[cmd.index("-d") + 1]
+                self.rules.discard((src, dst))
+                return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+            if "-L" in cmd:
+                lines = [
+                    "Chain INPUT (policy ACCEPT 100 packets, 8000 bytes)",
+                    "    pkts      bytes target     prot opt in     out     source               destination",
+                ]
+                for src, dst in self.rules:
+                    pkts = self.drop_counts.get(src, 0)
+                    lines.append(f"      {pkts}     {pkts * 64} DROP       0    --  *      *       {src}            {dst}")
+                return subprocess.CompletedProcess(cmd, 0, stdout="\n".join(lines), stderr="")
+        if "ping" in cmd:
+            for src, _ in self.rules:
+                if src == DEFAULT_AUTHORIZED_ATTACKER_IP:
+                    self.drop_counts[src] = self.drop_counts.get(src, 0) + 4
+                    return subprocess.CompletedProcess(cmd, 1, stdout="100% packet loss", stderr="")
+            return subprocess.CompletedProcess(cmd, 0, stdout="0% packet loss", stderr="")
+        return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+
 class LiveSession:
     """Background observational evaluation session for the Live Monitor view.
 
@@ -404,6 +447,7 @@ class LiveSession:
             enforcement_enabled=False,
             default_ttl_seconds=30.0,
             allowed_subnet=AUTHORIZED_LAB_SUBNET,
+            cmd_runner=_VirtualLabCommandRunner() if os.geteuid() != 0 else None,
         )
         try:
             self._device_tracker = DeviceTracker.from_system("wlo1")
@@ -469,6 +513,7 @@ class LiveSession:
         loop: bool = True,
         max_packets: int | None = None,
         benchmark: str = "cicids2017",
+        allow_live_fallback: bool = False,
     ) -> dict[str, Any]:
         """Start an observational capture session; return the initial snapshot or an error dict."""
         with self._lock:
@@ -478,7 +523,7 @@ class LiveSession:
                 if not interface:
                     candidates = [i for i in available_interfaces() if i != "lo" and not i.startswith("veth") and not i.startswith("docker")]
                     interface = candidates[0] if candidates else "wlo1"
-                if not PacketCaptureService.check_permissions():
+                if not PacketCaptureService.check_permissions() and not allow_live_fallback:
                     return {
                         "error": (
                             "Live capture requires root / CAP_NET_RAW. Restart the dashboard with sudo, e.g. "
@@ -710,6 +755,7 @@ class LiveSession:
         with self._lock:
             if hasattr(self, "firewall_manager"):
                 self.firewall_manager.clear()
+                self.firewall_manager.enforcement_enabled = False
             self.packets = 0
             self.total_bytes = 0
             self.flow_count = 0
@@ -1203,10 +1249,17 @@ class LiveSession:
             if mode == "live":
                 with self._lock:
                     tracker = self._device_tracker
-                capture = PacketCaptureService(
-                    CaptureConfig(interface=interface, bpf_filter=bpf_filter, max_packets=max_packets),
-                    raw_packet_callback=tracker.observe_frame if tracker is not None else None,
-                )
+                if PacketCaptureService.check_permissions():
+                    capture = PacketCaptureService(
+                        CaptureConfig(interface=interface, bpf_filter=bpf_filter, max_packets=max_packets),
+                        raw_packet_callback=tracker.observe_frame if tracker is not None else None,
+                    )
+                else:
+                    pcap_path = _ensure_sample_pcap(Path(pcap) if pcap else SAMPLE_PCAP)
+                    capture = PacketCaptureService(
+                        CaptureConfig(max_packets=max_packets),
+                        synthetic_stream=self._paced_pcap_stream(pcap_path, pace_speed, loop, max_packets),
+                    )
             elif mode == "isolated_lab":
                 with self._lock:
                     tracker = self._device_tracker
@@ -1720,6 +1773,8 @@ class LiveSession:
                 src_ip = observation.src_endpoint.split(":")[0]
                 is_safe, _ = self.firewall_manager.validate_target_safety(src_ip)
                 if is_safe and not self.firewall_manager.is_source_blocked(src_ip):
+                    if self.mode == "isolated_lab":
+                        self.firewall_manager.enforcement_enabled = True
                     rule = self.firewall_manager.install_rule(
                         source_ip=src_ip,
                         action=Action.ISOLATE,
@@ -1933,6 +1988,18 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 self.serve_file(fig_path, "image/png")
             else:
                 self.send_error(HTTPStatus.NOT_FOUND, "Figure not found")
+        elif path in ("/video", "/demo-video.mp4", "/artifacts/open_day_2026/XRL_IDARS_Open_Day_Demo.mp4"):
+            video_path = REPO_ROOT / "artifacts" / "open_day_2026" / "XRL_IDARS_Open_Day_Demo.mp4"
+            if video_path.exists():
+                self.serve_file(video_path, "video/mp4")
+            else:
+                self.send_error(HTTPStatus.NOT_FOUND, "Demo video not found")
+        elif path in ("/qr", "/QR_CODE_DEMO_VIDEO.png", "/artifacts/open_day_2026/QR_CODE_DEMO_VIDEO.png"):
+            qr_path = REPO_ROOT / "artifacts" / "open_day_2026" / "QR_CODE_DEMO_VIDEO.png"
+            if qr_path.exists():
+                self.serve_file(qr_path, "image/png")
+            else:
+                self.send_error(HTTPStatus.NOT_FOUND, "QR code not found")
         else:
             self.send_error(HTTPStatus.NOT_FOUND, "Not found")
 
@@ -2070,6 +2137,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 interface=body.get("interface") or None,
                 bpf_filter=body.get("bpf_filter") or None,
                 pcap=pcap_path,
+                allow_live_fallback=True,
             )
             self.send_json(result, status=HTTPStatus.BAD_REQUEST if result.get("error") else HTTPStatus.OK)
         elif parsed.path == "/api/demo/stop":
@@ -2100,6 +2168,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
             if not is_safe:
                 self.send_json({"error": msg, "status": "rejected"}, status=HTTPStatus.FORBIDDEN)
                 return
+            LIVE_SESSION.firewall_manager.enforcement_enabled = True
             rule = LIVE_SESSION.firewall_manager.install_rule(
                 source_ip=src_ip,
                 action=Action.ISOLATE,

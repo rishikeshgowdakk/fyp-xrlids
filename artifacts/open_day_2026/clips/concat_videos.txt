@@ -1,0 +1,7 @@
+file '/home/rishikesh/Desktop/fyp-xrlids/artifacts/open_day_2026/clips/scene1_intro_muxed.mp4'
+file '/home/rishikesh/Desktop/fyp-xrlids/artifacts/open_day_2026/clips/scene2_overview_muxed.mp4'
+file '/home/rishikesh/Desktop/fyp-xrlids/artifacts/open_day_2026/clips/scene3_benign_sim_muxed.mp4'
+file '/home/rishikesh/Desktop/fyp-xrlids/artifacts/open_day_2026/clips/scene4_attack_eval_muxed.mp4'
+file '/home/rishikesh/Desktop/fyp-xrlids/artifacts/open_day_2026/clips/scene5_audit_devices_muxed.mp4'
+file '/home/rishikesh/Desktop/fyp-xrlids/artifacts/open_day_2026/clips/scene6_impact_muxed.mp4'
+file '/home/rishikesh/Desktop/fyp-xrlids/artifacts/open_day_2026/clips/scene7_closing_muxed.mp4'

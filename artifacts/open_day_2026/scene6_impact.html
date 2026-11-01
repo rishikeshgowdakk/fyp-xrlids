@@ -5,172 +5,196 @@
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
-    width: 1920px;
-    height: 1080px;
-    background: radial-gradient(circle at 50% 30%, #0f172a 0%, #020617 100%);
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    width: 1920px; height: 1080px;
+    background: radial-gradient(circle at 80% 20%, #0f172a 0%, #060913 75%, #030712 100%);
     color: #f8fafc;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    display: flex; flex-direction: column; justify-content: space-between;
+    padding: 52px 76px;
     overflow: hidden;
     position: relative;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    padding: 60px 80px;
   }
-
   .grid-bg {
-    position: absolute;
-    top: 0; left: 0; width: 100%; height: 100%;
+    position: absolute; inset: 0;
     background-image: 
-      linear-gradient(rgba(56, 189, 248, 0.04) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(56, 189, 248, 0.04) 1px, transparent 1px);
-    background-size: 40px 40px;
-    pointer-events: none;
+      linear-gradient(to right, rgba(56, 189, 248, 0.04) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(56, 189, 248, 0.04) 1px, transparent 1px);
+    background-size: 60px 60px; z-index: 0;
+  }
+  .header, .content, .bottom-bar { position: relative; z-index: 1; }
+  .header {
+    display: flex; justify-content: space-between; align-items: flex-end;
+    border-bottom: 1px solid rgba(56, 189, 248, 0.25);
+    padding-bottom: 18px;
+  }
+  .header-left .tag {
+    font-size: 16px; font-weight: 800; color: #38bdf8;
+    text-transform: uppercase; letter-spacing: 2px; margin-bottom: 6px;
+  }
+  .header-left h1 {
+    font-size: 44px; font-weight: 900; color: #ffffff; letter-spacing: -0.5px;
+  }
+  .header-right {
+    background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(16, 185, 129, 0.4);
+    padding: 10px 22px; border-radius: 10px; color: #34d399; font-weight: 700; font-size: 17px;
   }
 
-  .header-block {
-    text-align: center;
-    position: relative;
-    z-index: 2;
+  .content {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 36px;
+    my: auto;
   }
-  .tag {
-    font-size: 14px;
-    font-weight: 700;
-    color: #38bdf8;
-    text-transform: uppercase;
-    letter-spacing: 2px;
-    margin-bottom: 8px;
+  .col-title {
+    font-size: 22px; font-weight: 800; color: #e2e8f0;
+    margin-bottom: 16px; display: flex; align-items: center; gap: 10px;
+    border-left: 4px solid #38bdf8; padding-left: 14px;
   }
-  .title {
-    font-size: 44px;
-    font-weight: 800;
-    color: #ffffff;
-    letter-spacing: -0.5px;
-    margin-bottom: 8px;
-  }
-  .subtitle {
-    font-size: 18px;
-    color: #94a3b8;
-    max-width: 900px;
-    margin: 0 auto;
-  }
+  .col-title.green { border-left-color: #10b981; }
 
-  .cards-grid {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 28px;
-    margin: 30px 0;
-    position: relative;
-    z-index: 2;
+  .problem-grid, .domain-grid {
+    display: flex; flex-direction: column; gap: 16px;
   }
-  .domain-card {
-    background: rgba(15, 23, 42, 0.75);
-    border: 1px solid rgba(56, 189, 248, 0.2);
-    border-radius: 16px;
-    padding: 28px;
-    backdrop-filter: blur(10px);
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    transition: all 0.3s ease;
+  .p-card {
+    background: rgba(15, 23, 42, 0.88);
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    border-radius: 14px; padding: 20px 24px;
+    display: grid; grid-template-columns: 1fr 28px 1.15fr; align-items: center; gap: 14px;
   }
-  .card-icon {
-    font-size: 38px;
-    line-height: 1;
+  .p-left h3 { font-size: 18px; font-weight: 800; color: #f87171; margin-bottom: 4px; }
+  .p-left p { font-size: 14.5px; color: #94a3b8; line-height: 1.35; }
+  .arrow { font-size: 24px; color: #38bdf8; font-weight: 900; text-align: center; }
+  .p-right {
+    background: rgba(16, 185, 129, 0.08);
+    border: 1px solid rgba(16, 185, 129, 0.3);
+    border-radius: 10px; padding: 12px 16px;
   }
-  .card-title {
-    font-size: 20px;
-    font-weight: 700;
-    color: #f1f5f9;
-  }
-  .card-desc {
-    font-size: 14px;
-    color: #94a3b8;
-    line-height: 1.5;
-  }
-  .card-pill {
-    align-self: flex-start;
-    font-size: 11px;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.8px;
-    padding: 4px 10px;
-    border-radius: 6px;
-    background: rgba(56, 189, 248, 0.1);
-    color: #38bdf8;
-    border: 1px solid rgba(56, 189, 248, 0.25);
-    margin-top: auto;
-  }
+  .p-right h4 { font-size: 17px; font-weight: 800; color: #34d399; margin-bottom: 4px; }
+  .p-right p { font-size: 14.5px; color: #e2e8f0; line-height: 1.35; }
 
-  .footer-row {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    position: relative;
-    z-index: 2;
-    border-top: 1px solid rgba(148, 163, 184, 0.15);
-    padding-top: 16px;
-    font-size: 14px;
-    color: #64748b;
+  .d-cards {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 16px;
   }
+  .d-card {
+    background: rgba(15, 23, 42, 0.88);
+    border: 1px solid rgba(56, 189, 248, 0.24);
+    border-radius: 14px; padding: 20px;
+  }
+  .d-icon { font-size: 28px; margin-bottom: 8px; }
+  .d-card h3 { font-size: 19px; font-weight: 800; color: #38bdf8; margin-bottom: 6px; }
+  .d-card p { font-size: 14.5px; color: #cbd5e1; line-height: 1.42; }
+
+  .bottom-bar {
+    background: linear-gradient(90deg, rgba(14, 165, 233, 0.14), rgba(16, 185, 129, 0.14));
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    border-radius: 14px; padding: 18px 30px;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .stat-item { text-align: center; }
+  .stat-val { font-size: 28px; font-weight: 900; color: #ffffff; }
+  .stat-val span { color: #38bdf8; }
+  .stat-lbl { font-size: 13px; font-weight: 700; text-transform: uppercase; color: #94a3b8; letter-spacing: 1px; margin-top: 2px; }
 </style>
 </head>
 <body>
   <div class="grid-bg"></div>
 
-  <div class="header-block">
-    <div class="tag">Operational Applicability &amp; Potential Domains</div>
-    <h2 class="title">Real-World Applications &amp; Security Impact</h2>
-    <p class="subtitle">Architected to empower security analysts with explainable threat attributions and safety-shielded response policies across diverse network environments.</p>
-  </div>
-
-  <div class="cards-grid">
-    <div class="domain-card">
-      <div class="card-icon">🏢</div>
-      <div class="card-title">Enterprise Networks</div>
-      <div class="card-desc">Sub-millisecond perimeter line-rate flow inspection defending corporate backbones and multi-tier subnet boundaries against high-rate attacks.</div>
-      <div class="card-pill">Perimeter Defense</div>
+  <div class="header">
+    <div class="header-left">
+      <div class="tag">Cybersecurity Impact &amp; Real-World Prototype Deployment</div>
+      <h1>Why XRL-IDARS Matters in Today’s Threat Landscape</h1>
     </div>
-
-    <div class="domain-card">
-      <div class="card-icon">🏦</div>
-      <div class="card-title">Banking &amp; Financial Systems</div>
-      <div class="card-desc">High-frequency low-latency transaction network monitoring with exact Shapley attributions for rigorous regulatory compliance and audit trails.</div>
-      <div class="card-pill">Explainable Compliance</div>
-    </div>
-
-    <div class="domain-card">
-      <div class="card-icon">🏥</div>
-      <div class="card-title">Healthcare Infrastructure</div>
-      <div class="card-desc">Safety-shielded protection for hospital networks and medical IoT gateways, ensuring critical telemetry assets are never falsely isolated.</div>
-      <div class="card-pill">Inviolable Guardrails</div>
-    </div>
-
-    <div class="domain-card">
-      <div class="card-icon">🎓</div>
-      <div class="card-title">Educational Institutions</div>
-      <div class="card-desc">Campus-wide perimeter monitoring isolating abusive peer-to-peer scanning and DDoS floods while safeguarding academic and lab servers.</div>
-      <div class="card-pill">Campus Scale</div>
-    </div>
-
-    <div class="domain-card">
-      <div class="card-icon">☁️</div>
-      <div class="card-title">Cloud &amp; Data Centers</div>
-      <div class="card-desc">Scalable micro-segmentation advisory recommendations adapting dynamically to varying traffic volumes and multi-tenant virtual networks.</div>
-      <div class="card-pill">Dynamic Adaptability</div>
-    </div>
-
-    <div class="domain-card">
-      <div class="card-icon">🛡️</div>
-      <div class="card-title">Security Operations Centers (SOC)</div>
-      <div class="card-desc">Automated initial triage combining machine learning speed, TreeSHAP root-cause clarity, and DQN recommendations under human-in-the-loop oversight.</div>
-      <div class="card-pill">SOC Decision Support</div>
+    <div class="header-right">
+      ✓ Glass-Box XAI • ✓ Autonomous Containment • ✓ Zero Critical Outages
     </div>
   </div>
 
-  <div class="footer-row">
-    <div>XRL-IDARS &bull; Open Day 2026 Final Year Project Exhibition</div>
-    <div>JSS Academy of Technical Education, Bengaluru &bull; Dept. of Computer Science &amp; Engineering</div>
+  <div class="content">
+    <div>
+      <div class="col-title">Solving Modern Security Operations (SOC) Bottlenecks</div>
+      <div class="problem-grid">
+        <div class="p-card">
+          <div class="p-left">
+            <h3>1. Opaque "Black-Box" AI</h3>
+            <p>Analysts hesitate to block traffic when ML models output unverified probabilities without forensic proof.</p>
+          </div>
+          <div class="arrow">➔</div>
+          <div class="p-right">
+            <h4>Exact Local TreeSHAP Attribution</h4>
+            <p>Decomposes every alert into exact log-odds packet features (SYN rate, IAT, duration) in &lt;1.6 ms.</p>
+          </div>
+        </div>
+        <div class="p-card">
+          <div class="p-left">
+            <h3>2. Severe Tier-1 Alert Fatigue</h3>
+            <p>SOC teams face 10,000+ daily alerts; manual triage takes 15–45 minutes while floods saturate links in seconds.</p>
+          </div>
+          <div class="arrow">➔</div>
+          <div class="p-right">
+            <h4>6D Causal Dueling Double-DQN</h4>
+            <p>Automates 98.54% of routine L1 containment decisions in 1.24 ms using graduated response actions.</p>
+          </div>
+        </div>
+        <div class="p-card">
+          <div class="p-left">
+            <h3>3. Autonomous Self-Sabotage</h3>
+            <p>Spoofed packets tricking naive automated blockers into dropping core routers, DNS, or production gateways.</p>
+          </div>
+          <div class="arrow">➔</div>
+          <div class="p-right">
+            <h4>Deterministic Safety Shield</h4>
+            <p>Hard-codes gateway/DNS immunity, ≤5% subnet blast-radius cap, 30s TTL auto-expiry, and instant rollback.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="col-title green">Real-World Deployment Domains for This Prototype</div>
+      <div class="d-cards">
+        <div class="d-card">
+          <div class="d-icon">🏢</div>
+          <h3>Enterprise &amp; Cloud SOCs</h3>
+          <p>Acts as an explainable Tier-1 co-pilot that filters volumetric floods and port scans while giving analysts instant SHAP waterfalls.</p>
+        </div>
+        <div class="d-card">
+          <div class="d-icon">🏦</div>
+          <h3>Banking &amp; FinTech Gateways</h3>
+          <p>Provides auditable, regulator-ready forensic trails for every automated rate-limit or host isolation decision.</p>
+        </div>
+        <div class="d-card">
+          <div class="d-icon">🏥</div>
+          <h3>Healthcare &amp; Critical IoT</h3>
+          <p>Protects medical and industrial subnets where the Safety Shield guarantees life-critical gateways and DNS are never severed.</p>
+        </div>
+        <div class="d-card">
+          <div class="d-icon">🎓</div>
+          <h3>Campus &amp; Telecom Networks</h3>
+          <p>Monitors live WiFi interfaces and passive ARP/NDP device tables while containing rogue internal endpoints with 30s TTL blocks.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="bottom-bar">
+    <div class="stat-item">
+      <div class="stat-val">99.89<span>%</span></div>
+      <div class="stat-lbl">CIC-IDS2017 R78 XGBoost Acc</div>
+    </div>
+    <div class="stat-item">
+      <div class="stat-val">98.97<span>%</span></div>
+      <div class="stat-lbl">CSE-CIC-IDS2018 R78 Acc</div>
+    </div>
+    <div class="stat-item">
+      <div class="stat-val">98.54<span>%</span></div>
+      <div class="stat-lbl">L1 Alert Auto-Resolution</div>
+    </div>
+    <div class="stat-item">
+      <div class="stat-val">1.24<span> ms</span></div>
+      <div class="stat-lbl">Median End-to-End Latency</div>
+    </div>
+    <div class="stat-item">
+      <div class="stat-val">0.00<span>%</span></div>
+      <div class="stat-lbl">Critical Asset Disruption</div>
+    </div>
   </div>
 </body>
 </html>

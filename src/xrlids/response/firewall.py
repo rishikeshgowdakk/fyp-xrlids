@@ -377,6 +377,8 @@ class LabFirewallManager:
             if source_ip in self._active_rules:
                 rule = self._active_rules[source_ip]
                 if rule.status == "ACTIVE":
+                    rule.packets_blocked += 1
+                    rule.bytes_blocked += int(packet_size)
                     return False  # DROP
             return True  # ALLOW
 

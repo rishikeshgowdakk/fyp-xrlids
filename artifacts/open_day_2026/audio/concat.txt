@@ -1,0 +1,7 @@
+file '/home/rishikesh/Desktop/fyp-xrlids/artifacts/open_day_2026/audio/scene1_intro.wav'
+file '/home/rishikesh/Desktop/fyp-xrlids/artifacts/open_day_2026/audio/scene2_overview.wav'
+file '/home/rishikesh/Desktop/fyp-xrlids/artifacts/open_day_2026/audio/scene3_benign_sim.wav'
+file '/home/rishikesh/Desktop/fyp-xrlids/artifacts/open_day_2026/audio/scene4_attack_eval.wav'
+file '/home/rishikesh/Desktop/fyp-xrlids/artifacts/open_day_2026/audio/scene5_audit_devices.wav'
+file '/home/rishikesh/Desktop/fyp-xrlids/artifacts/open_day_2026/audio/scene6_impact.wav'
+file '/home/rishikesh/Desktop/fyp-xrlids/artifacts/open_day_2026/audio/scene7_closing.wav'
