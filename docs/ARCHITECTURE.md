@@ -34,7 +34,7 @@ Deliver a verified, measurable, and reproducible research prototype that combine
 5. **Empirically Evaluated Response Policy:** Formulate autonomous incident response as a Markov Decision Process (MDP) and evaluate Deep Q-Network (DQN) recommendations against established baseline policies on identical held-out benchmark test sets.
 6. **Sole Operational Detector & Offline Experimental Baselines:** Establish Random Forest as the sole operational ML detector on live flow features (synchronous fast path, latency $< 0.8\,\text{ms}$). The operational pipeline contains exactly ONE operational ML classifier: Random Forest. The operational path strictly excludes LSTM inference, RF-LSTM fusion, and XGBoost inference.
 7. **Explicit Preservation of LSTM and Fusion Research Benchmarks:** Preserve the existing pretrained LSTM model, RF–LSTM fusion implementation, checkpoints, experiment results and evaluation scripts. Use them exclusively for offline research benchmarking and comparison. The research dashboard may display RF, LSTM and fusion metrics, including latency comparisons. They must never be invoked by the operational live detection pipeline. Do not retrain or replace these models unless a specific reproducibility issue requires it and approval is obtained.
-8. **Transparent Dashboard & Honest Mode Distinctions:** Clearly distinguish LIVE, PCAP, SAMPLE and RESEARCH modes. Research benchmark results must never be presented as live detection results. Sample data must never be represented as actual network traffic. Streamlit (`dashboard/streamlit_app.py`) serves as the primary operational command center across 8 dedicated modules, supported by the pure-Python server (`dashboard/server.py`) as a supplementary interface.
+8. **Transparent Dashboard & Honest Mode Distinctions:** Clearly distinguish LIVE, PCAP, SAMPLE and RESEARCH modes. Research benchmark results must never be presented as live detection results. Sample data must never be represented as actual network traffic. The SOC Operations Console (`dashboard/demo.html` / `dashboard/server.py`) serves as the primary operational command center on port 8000.
 
 ---
 
@@ -94,7 +94,7 @@ flowchart TD
     end
 
     subgraph UI["4. Presentation & Telemetry Layer"]
-        F3 & R_EV & R1 & R5 --> D1["Streamlit Operational Command Center (Primary: 8501)\n& DashboardServer (Supplementary: 8000)"]
+        F3 & R_EV & R1 & R5 --> D1["SOC Operations Console (Port 8000)\n(`dashboard/demo.html` · `dashboard/server.py`)"]
         D1 --> D2["Browser UI (Live Ingestion / Audit / SHAP / Response / Telemetry)"]
     end
 
@@ -112,7 +112,7 @@ flowchart TD
 
 The approved operational architecture is:
 
-**Scapy → Canonical FlowEngine → R10 Feature Extraction → StandardScaler → Random Forest → Security Event → TreeSHAP Explanation → Dueling DQN → Deterministic Safety Gate → Advisory/Dry-run Response Actuator → Streamlit Dashboard.**
+**Scapy → Canonical FlowEngine → R10 Feature Extraction → StandardScaler → Random Forest → Security Event → TreeSHAP Explanation → Dueling DQN → Deterministic Safety Gate → Advisory/Dry-run Response Actuator → SOC Operations Console.**
 
 RF performs intrusion classification. DQN performs response recommendation. These are separate responsibilities. Do not combine their outputs into a new intrusion classifier.
 

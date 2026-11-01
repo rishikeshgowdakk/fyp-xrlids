@@ -1,9 +1,10 @@
 # XRL-IDARS — Live 1.5-Minute Operational Demo Video & QR Code Verification Report
 
-**Generated:** November 1, 2026  
-**Institution:** JSS Academy of Technical Education, Bengaluru — Dept. of CSE (Batch C7)  
-**Team Members:** Rishikesh G (`1JS22CS133`), Rishitha R (`1JS22CS134`), Rohan S (`1JS22CS135`), Shashank B R (`1JS22CS152`)  
-**Project Guide:** Dr. Prabhudev Jagadeesh (Professor, Dept. of CSE)
+**Generated:** November 2, 2026  
+**Institution:** JSS Academy of Technical Education, Bengaluru — Dept. of CSE  
+**Thematic Area / Domain:** Cybersecurity, Privacy & Digital Trust  
+**Team Members:** Rishikesh Gowda K K (`1JS23CS136`), Sharanya M (`1JS23CS153`), Sudarshan (`1JS23CS173`), Suraj Rao G (`1JS23CS174`)  
+**Project Guide:** Dr. P. B. Mallikarjuna (Professor, Dept. of CSE)
 
 ---
 

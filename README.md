@@ -2,6 +2,15 @@
 
 **Explainable Reinforcement Learning-Based Intrusion Detection and Autonomous Response System**
 
+**Thematic Area:** Cybersecurity, Privacy & Digital Trust  
+**Institution:** JSS Academy of Technical Education, Bengaluru — Dept. of Computer Science & Engineering  
+**Project Guide:** Dr. P. B. Mallikarjuna, Professor, Dept. of CSE  
+**Team Members:**
+- Rishikesh Gowda K K (`1JS23CS136`)
+- Sharanya M (`1JS23CS153`)
+- Sudarshan (`1JS23CS173`)
+- Suraj Rao G (`1JS23CS174`)
+
 [![Tests](https://img.shields.io/badge/Tests-720%2B%20Passed-brightgreen)](tests/)
 [![Python](https://img.shields.io/badge/Python-3.12%20%7C%203.14-blue)](https://www.python.org/)
 [![License](https://img.shields.io/badge/License-Academic-lightgrey)](LICENSE)
@@ -18,11 +27,11 @@
 
 | Demonstration Artifact | Resource / Direct Link | Description |
 | :--- | :---: | :--- |
-| **Official Demo Video** | [▶️ Watch Demo MP4 (88s)](artifacts/open_day_2026/XRL_IDARS_Open_Day_Demo.mp4) | Full HD 1080p 30 FPS video with professional voiceover & burned captions |
+| **Official Demo Video** | [▶️ Watch Demo MP4 (98s)](artifacts/open_day_2026/XRL_IDARS_Open_Day_Demo.mp4) | Full HD 1080p 30 FPS video with professional natural-pace voiceover |
 | **Demonstration Script** | [📄 Video Storyboard & Script](artifacts/open_day_2026/VIDEO_SCRIPT.md) | Word-for-word 7-scene narration and millisecond synchronization index |
 | **Recording & QA Report** | [📊 Recording QA Report](artifacts/open_day_2026/RECORDING_REPORT.md) | Full audit of live backend execution, Scapy ingestion, and model checkpoints |
 | **Synchronized Subtitles** | [💬 Subtitles (SRT)](artifacts/open_day_2026/XRL_IDARS_Subtitles.srt) | Standard SubRip subtitle track with precise timestamps |
-| **Poster QR Code** | [📱 QR Code Image](artifacts/open_day_2026/QR_CODE_DEMO_VIDEO.png) | Vector QR Code for A3 poster linking to repository video deliverables |
+| **Poster QR Code** | [📱 QR Code Image](artifacts/open_day_2026/QR_CODE_DEMO_VIDEO.png) | High-resolution QR Code linking to repository video deliverables |
 | **Video Thumbnail** | [🖼️ 1080p Thumbnail](artifacts/open_day_2026/THUMBNAIL.png) | High-resolution poster title card and institutional branding |
 
 <p align="center">
@@ -30,7 +39,7 @@
     <img src="artifacts/open_day_2026/THUMBNAIL.png" alt="XRL-IDARS Open Day 2026 Video Demonstration" width="750" style="border-radius: 8px; box-shadow: 0 4px 20px rgba(0,0,0,0.5);">
   </a>
   <br>
-  <em>Official JSSATE Bengaluru Open Day 2026 Exhibition Demonstration (87.77s &bull; Full HD 1080p &bull; Voiceover &bull; Subtitles)</em>
+  <em>Official JSSATE Bengaluru Exhibition Demonstration (97.80s &bull; Full HD 1080p &bull; Voiceover &bull; Subtitles Available)</em>
 </p>
 
 ---
@@ -82,7 +91,7 @@ graph TD
     K --> L[Dueling Deep Q-Network - 3 / 4 Actions]
     L --> M[Deterministic Safety Gate - Invariant Shield]
     M --> N[Advisory / Dry-Run Response Actuator]
-    J --> O[Streamlit Operational Command Center]
+    J --> O[SOC Operations Console]
     N --> O
 ```
 
@@ -151,18 +160,15 @@ export XRLIDS_STORAGE_MODE=auto
 # See detailed documentation in docs/database/POSTGRES_SETUP.md
 ```
 
-### 5. Launch Operational Dashboards
+### 5. Launch SOC Operations Console
 ```bash
-# Unified launch wrapper (Streamlit Command Center or Viva Workbench):
-.venv/bin/python scripts/demo/run_dashboard.py
-
-# Or launch the primary Streamlit Command Center directly (8 dedicated modules):
-.venv/bin/streamlit run dashboard/streamlit_app.py --server.port 8501
-
-# Supplementary Demo Server:
+# Launch the Interactive SOC Operations Console (Port 8000):
 .venv/bin/python dashboard/server.py 8000
+
+# Or using the convenience launcher:
+.venv/bin/python scripts/demo/run_dashboard.py
 ```
-Access the operational dashboard at: **`http://localhost:8501`**
+Access the operational console at: **`http://localhost:8000`**
 
 ### 6. Run Calibrated Attack Demonstrations
 In an additional terminal window:

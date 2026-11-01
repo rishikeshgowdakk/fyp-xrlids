@@ -1,9 +1,10 @@
 # XRL-IDARS — 1.5-Minute Live Operational Demo Video Script
 
 - **Project Title:** Explainable RL-Based Intrusion Detection and Autonomous Response System (XRL-IDARS) — Research Prototype
-- **Institution:** JSS Academy of Technical Education, Bengaluru — Department of Computer Science & Engineering (Batch C7)
-- **Team Members:** Rishikesh G (`1JS22CS133`), Rishitha R (`1JS22CS134`), Rohan S (`1JS22CS135`), Shashank B R (`1JS22CS152`)
-- **Project Guide:** Dr. Prabhudev Jagadeesh (Professor, Dept. of CSE)
+- **Thematic Area / Domain:** Cybersecurity, Privacy & Digital Trust
+- **Institution:** JSS Academy of Technical Education, Bengaluru — Department of Computer Science & Engineering
+- **Team Members:** Rishikesh Gowda K K (`1JS23CS136`), Sharanya M (`1JS23CS153`), Sudarshan (`1JS23CS173`), Suraj Rao G (`1JS23CS174`)
+- **Project Guide:** Dr. P. B. Mallikarjuna (Professor, Dept. of CSE)
 - **Target Duration:** ~1.5 Minutes (~98 seconds at natural human pace)
 - **Voiceover Profile:** Natural Male Voice (`en-US-AndrewNeural`), Normal Conversational Speed (`rate="+0%"`, zero `atempo` speedup, unhurried human delivery)
 - **Video Format:** `1920x1080` Full HD @ `30 FPS`, H.264 / AAC (`192 kbps`), **Zero Burned-In Subtitles** (clean, unobstructed dark-mode SOC Operations Console)

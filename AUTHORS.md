@@ -1,17 +1,24 @@
 # Authors, Academic Supervision & Acknowledgements
 
-## Project Author
+## Project Team (Group 43)
 
-- **Rishikesh Gowda K K**  
-  *Undergraduate Researcher & Developer*  
-  Department of Computer Science & Engineering  
+- **Rishikesh Gowda K K** (`1JS23CS136`) — Undergraduate Researcher & Lead Developer  
   GitHub: [@rishikeshgowdakk](https://github.com/rishikeshgowdakk)
+- **Sharanya M** (`1JS23CS153`) — Undergraduate Researcher
+- **Sudarshan** (`1JS23CS173`) — Undergraduate Researcher
+- **Suraj Rao G** (`1JS23CS174`) — Undergraduate Researcher
+
+Department of Computer Science & Engineering  
+JSS Academy of Technical Education, Bengaluru — 560060
+
+**Thematic Area:** Cybersecurity, Privacy & Digital Trust
 
 ## Academic Supervision & Guide
 
-- **Final Year Project Guide & Evaluation Committee**  
-  Department of Computer Science & Engineering  
-  *Project Domain:* Network Security, Machine Learning & Autonomous Systems
+- **Dr. P. B. Mallikarjuna**  
+  *Professor, Department of Computer Science & Engineering*  
+  JSS Academy of Technical Education, Bengaluru  
+  *Project Domain:* Cybersecurity, Privacy & Digital Trust • Autonomous Network Defense & Explainable AI
 
 ## Acknowledgements
 

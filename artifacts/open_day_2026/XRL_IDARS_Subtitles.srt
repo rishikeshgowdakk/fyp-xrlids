@@ -1,28 +1,27 @@
 1
-00:00:00,500 --> 00:00:08,683
-Every second, computer networks face cyber threats that can compromise sensitive information and disrupt critical services. Introducing XRL-IDARS, an explainable AI-powered intrusion detection and response system developed at JSS Academy of Technical Education, Bengaluru.
+00:00:00,000 --> 00:00:11,150
+Welcome to XRL-IDARS, our cybersecurity prototype unifying XGBoost detection, TreeSHAP explainability, and safety-shielded autonomous response.
 
 2
-00:00:10,900 --> 00:00:18,311
-Traditional intrusion detection systems can struggle to explain their decisions and respond intelligently. XRL-IDARS combines machine learning, explainable AI, deterministic security rules and reinforcement-learning-based response recommendations.
+00:00:11,150 --> 00:00:23,590
+In our live SOC console, XGBoost reaches ninety-nine point eight-nine percent accuracy on CIC-IDS-2017, and each pipeline stage is interactive.
 
 3
-00:00:20,500 --> 00:00:32,340
-Network traffic is converted into flows and processed using the matching feature pipeline. A trained Random Forest identifies suspicious activity, while independent security rules detect additional threats. TreeSHAP explains the models prediction, and a Dueling Deep Q-Network recommends a response. A deterministic safety gate checks every recommendation before it can proceed.
+00:00:23,590 --> 00:00:34,330
+Starting live monitoring in our isolated lab, we auto-generate normal web and ping traffic. Flows are allowed, and our ping probe confirms four of four replies.
 
 4
-00:00:36,000 --> 00:00:52,147
-Here is the live demonstration. First, normal traffic is processed. Next, we introduce suspicious traffic. The system evaluates the flow, identifies the threat, and displays the prediction with its feature-level explanation. The DQN then recommends an appropriate response, while the safety gate prevents unsafe actions. Every event can be inspected through the dashboard.
+00:00:34,330 --> 00:01:01,700
+Now we auto-generate Scapy attacks: a SYN flood, port scan, and ICMP flood. Clicking a flagged flow shows XGBoost and RFC rule verdicts, local TreeSHAP feature attributions, and our Dueling DQN isolating the attacker. Our ping probe proves four of four packets are dropped, and Rollback restores connectivity.
 
 5
-00:00:58,200 --> 00:01:08,096
-XRL-IDARS also includes a reproducible evaluation workbench. We compare Random Forest, LSTM and fusion models using a ten-thousand-record evaluation dataset. The results help us assess detection performance, explainability and computational efficiency.
+00:01:01,700 --> 00:01:14,860
+Next, we switch to PCAP Replay to stream recorded captures, then switch to Live Sniffing on wlo1 to inspect sub-two-millisecond latency, the audit timeline, and live WiFi devices.
 
 6
-00:01:11,200 --> 00:01:19,861
-This technology can support enterprise networks, banking systems, healthcare infrastructure, educational institutions and cloud environments. By combining explainable detection with safety-controlled response recommendations, XRL-IDARS aims to help security teams understand threats and make more informed decisions.
+00:01:14,860 --> 00:01:30,660
+In today's world, this prototype replaces black-box AI with TreeSHAP proof, cuts Tier-1 alert fatigue by ninety-eight percent, and prevents self-sabotage across enterprise, banking, healthcare, and cloud networks.
 
 7
-00:01:22,200 --> 00:01:25,800
-XRL-IDARS: making network security more intelligent, explainable and responsible. Thank you.
-
+00:01:30,660 --> 00:01:37,800
+XRL-IDARS delivers transparent, safety-verified autonomous cyber defense. Thank you for watching.

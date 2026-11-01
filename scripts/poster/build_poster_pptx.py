@@ -101,10 +101,10 @@ def build_poster():
     p.font.color.rgb = CRIMSON_RED
     
     students = [
-        ("Rishikesh Gowda K K", "1JS22CS136"),
-        ("Sharanya M", "1JS22CS153"),
-        ("Sudarshan", "1JS22CS173"),
-        ("Suraj Rao G", "1JS22CS174")
+        ("Rishikesh Gowda K K", "1JS23CS136"),
+        ("Sharanya M", "1JS23CS153"),
+        ("Sudarshan", "1JS23CS173"),
+        ("Suraj Rao G", "1JS23CS174")
     ]
     for name, usn in students:
         p2 = st_tf.add_paragraph()
@@ -177,7 +177,7 @@ def build_poster():
         ("• Project Group: 43   |   Lab: A 204   |   Academic Year: 2025–2026", True, Pt(8), TEXT_DARK),
         ("• Thematic Area: Cybersecurity, Privacy & Digital Trust", False, Pt(8), TEXT_DARK),
         ("• Operational Core: Random Forest (Sole Live ML Detector) + TreeSHAP (<2.5 ms) + Dueling DQN [4 Actions] + Deterministic Safety Gate", False, Pt(7.5), TEXT_MUTED),
-        ("• Live Interface: Real-Time Streamlit SOC Dashboard (Port :8501)", True, Pt(8), NAVY_BLUE)
+        ("• Live Interface: Real-Time SOC Operations Console (Port :8000)", True, Pt(8), NAVY_BLUE)
     ]
     for text, bold, sz, col in sub_items:
         p2 = pt_tf.add_paragraph()
