@@ -567,7 +567,7 @@ function renderDemoDevices(data) {
   networkEl.textContent = parts.join(" · ") || "Passive WiFi Discovery (wlo1)";
 
   const devices = data.devices || [];
-  const seenCount = devices.filter(d => d.live_seen || d.state === 'reachable' || d.state === 'delay').length;
+  const seenCount = devices.filter(d => d.is_local || d.live_seen || d.state === 'reachable' || d.state === 'delay').length;
   if (badgeEl) {
     badgeEl.textContent = `${devices.length} Devices (${seenCount} Active)`;
   }
@@ -583,10 +583,13 @@ function renderDemoDevices(data) {
     if (d.is_gateway) badges.push('<span class="badge badge-rule">GATEWAY ROUTER</span>');
     const label = d.hostname || d.label || (d.is_gateway ? "Gateway Router" : "Local Device");
 
-    const isActive = d.live_seen || d.state === 'reachable' || d.state === 'delay';
+    const isLocal = Boolean(d.is_local);
+    const isActive = isLocal || d.live_seen || d.state === 'reachable' || d.state === 'delay';
     let ageStr = '';
-    if (isActive) {
-      const timeStr = d.age_s < 5 ? 'now' : Math.round(d.age_s) + 's ago';
+    if (isLocal) {
+      ageStr = `<span style="color:#10b981;font-weight:600;">● Active</span> (local host)`;
+    } else if (isActive) {
+      const timeStr = (d.age_s != null && d.age_s < 5) ? 'now' : Math.round(d.age_s || 0) + 's ago';
       ageStr = `<span style="color:#10b981;font-weight:600;">● Active</span> (${timeStr})`;
     } else {
       const timeStr = d.age_s != null && d.age_s < 3600 ? Math.round(d.age_s) + 's ago' : 'cached';
