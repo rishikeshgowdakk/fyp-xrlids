@@ -476,7 +476,8 @@ class LiveSession:
                 return {"error": "A session is already running. Stop it first."}
             if mode == "live":
                 if not interface:
-                    return {"error": "Live mode requires an interface name (e.g. wlo1)."}
+                    candidates = [i for i in available_interfaces() if i != "lo" and not i.startswith("veth") and not i.startswith("docker")]
+                    interface = candidates[0] if candidates else "wlo1"
                 if not PacketCaptureService.check_permissions():
                     return {
                         "error": (

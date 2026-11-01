@@ -429,11 +429,19 @@ async function switchMode() {
   if (!sel) return;
   const mode = sel.value;
   try {
+    const body = { mode: mode, benchmark: 'cicids2017' };
+    if (mode === 'live') {
+      body.interface = 'wlo1';
+    }
     const res = await fetch('/api/demo/start', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ mode: mode, benchmark: 'cicids2017' })
+      body: JSON.stringify(body)
     });
+    const data = await res.json();
+    if (data.error) {
+      alert('Mode notice: ' + data.error);
+    }
     pollDemoStatus();
   } catch (err) {
     console.error('Mode switch failed:', err);
@@ -444,10 +452,14 @@ async function startMonitoring() {
   try {
     const sel = document.getElementById('select-mode');
     const mode = sel ? sel.value : 'isolated_lab';
+    const body = { mode: mode, benchmark: 'cicids2017' };
+    if (mode === 'live') {
+      body.interface = 'wlo1';
+    }
     const res = await fetch('/api/demo/start', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ mode: mode, benchmark: 'cicids2017' })
+      body: JSON.stringify(body)
     });
     const data = await res.json();
     if (data.error) {
