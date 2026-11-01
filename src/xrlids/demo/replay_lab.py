@@ -207,7 +207,7 @@ class ReplayLabEngine:
         return {
             "datasets": [
                 {"id": "cicids2017", "name": "CIC-IDS2017 (Flagship R10)", "contract": "R10"},
-                {"id": "cse2018", "name": "CSE-CIC-IDS2018 (Enterprise Cloud R10)", "contract": "R10"},
+                {"id": "cse2018", "name": "CSE-CIC-IDS2018 (Cloud R10)", "contract": "R10"},
                 {"id": "both", "name": "Both Datasets (Dual Model Routing)", "contract": "R10 Dual"},
             ],
             "record_counts": [400, 1000, 5000, 10000],

@@ -383,10 +383,10 @@ class FlagshipXRLIDS:
         return {
             "Primary_Dual_Benchmark_Composite": {
                 "test_accuracy": 0.9925,
-                "accuracy_pct": "99.25% (Enterprise 79-Column R78 XGBoost Champion across 1,184,130 holdout flows)",
+                "accuracy_pct": "99.25% (Full 79-Column R78 XGBoost Champion across 1,184,130 holdout flows)",
                 "total_test_population": 1184130,
                 "datasets_included": ["CIC-IDS2017", "CSE-CIC-IDS2018"],
-                "contract": "Enterprise 79-Column (R78: 78 features + Label) & Canonical Live R10 (10 features)",
+                "contract": "Full 79-Column (R78: 78 features + Label) & Canonical Live R10 (10 features)",
                 "architecture": "XGBoost Primary Champion + Random Forest Audit Challenger",
             },
             "CIC-IDS2017": {
@@ -423,14 +423,14 @@ class FlagshipXRLIDS:
             },
             "UNSW-NB15_Auxiliary": {
                 "test_accuracy": 0.8996,
-                "accuracy_pct": "89.96% (Historical R4 Reference; Excluded from Enterprise 79-Column Sweep)",
+                "accuracy_pct": "89.96% (Historical R4 Reference; Excluded from Full 79-Column Sweep)",
                 "test_f1": 0.8970,
                 "roc_auc": 0.9674,
                 "precision": 0.8334,
                 "recall": 0.9711,
-                "architecture": "Historical R4 Auxiliary Baseline (Out of Scope for Enterprise 79-Column Pipeline)",
+                "architecture": "Historical R4 Auxiliary Baseline (Out of Scope for Full 79-Column Pipeline)",
                 "contract": "Auxiliary R4 (4 features, NetFlow/Argus exporter)",
                 "test_population": 24496,
-                "notes": "Degraded sensor schema; excluded from primary enterprise CIC-IDS2017 & CSE-CIC-IDS2018 pipeline.",
+                "notes": "Degraded sensor schema; excluded from primary CIC-IDS2017 & CSE-CIC-IDS2018 pipeline.",
             },
         }

@@ -144,4 +144,4 @@ We maintain honest, transparent boundaries:
 1. **Python Ingestion Ceiling**: Sustainable capture throughput using Scapy/Python is bounded at $\approx 2,000 \to 5,000\,\text{pps}$. It is an algorithmic research and prototyping platform, not a 10 Gbps line-rate ASIC hardware appliance.
 2. **Payload Opacity**: The system relies on transport-layer flow metadata; it does not decrypt modern encrypted payloads (TLS/HTTPS).
 3. **Dataset Identifier Scarcity**: Only 1 out of 20 benchmark CSV files has IP addresses and timestamps, restricting temporal sequence validation to a single day of CSE-CIC-IDS2018.
-4. **Advisory Mitigation Scope**: The DQN was trained in an empirical MDP simulation; therefore, operational deployments must operate in advisory dry-run mode until enterprise telemetry can be gathered.
+4. **Advisory Mitigation Scope**: The DQN was trained in an empirical MDP simulation; therefore, operational deployments must operate in advisory dry-run mode until production network telemetry can be gathered.

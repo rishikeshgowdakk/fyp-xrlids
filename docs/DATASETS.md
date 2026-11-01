@@ -19,7 +19,7 @@ XRL-IDARS evaluates three established network intrusion detection benchmarks: **
 | Dataset | Primary Role in XRL-IDARS | Key Architectural Rationale |
 |:---|:---|:---|
 | **CIC-IDS2017** | **Primary In-Domain Baseline & Demonstration Foundation** | Gold-standard modern benchmark with full multi-day diversity, realistic background traffic (B-Profile), and direct compatibility with the pure-Python streaming flow extractor. Used for primary Random Forest, LSTM, and score fusion training (`EXP-P1-CIC2017-R10-001`). |
-| **CSE-CIC-IDS2018** | **Enterprise Cloud Scale & Cross-Dataset Target** | Massive enterprise-scale AWS cloud dataset (16.2M rows) testing pipeline scalability, memory-bounded streaming ingestion, and out-of-domain transfer robustness (`EXP-P1-CSE2018-R10-MULTI-001`). |
+| **CSE-CIC-IDS2018** | **Cloud Scale & Cross-Dataset Target** | Large-scale AWS cloud dataset (16.2M rows) testing pipeline scalability, memory-bounded streaming ingestion, and out-of-domain transfer robustness (`EXP-P1-CSE2018-R10-MULTI-001`). |
 | **UNSW-NB15** | **Heterogeneous Exporter & Auxiliary Benchmark** | Contemporary low-footprint attack profiles generated via Argus and Bro/Zeek (non-CICFlowMeter). Explicitly tests model transfer when underlying flow generation tools differ fundamentally (`EXP-P1-UNSWNB15-R10-MULTI-001`). |
 
 ---
@@ -79,7 +79,7 @@ XRL-IDARS evaluates three established network intrusion detection benchmarks: **
 - **Provider:** Communications Security Establishment (CSE) & Canadian Institute for Cybersecurity (CIC).
 - **Official URL:** `https://www.unb.ca/cic/datasets/ids-2018.html`
 - **Acquisition Source:** AWS Open Data mirror (`s3://cse-cic-ids2018/`), verified via SHA-256 (`recognized_mirror`).
-- **Capture Environment:** An enterprise AWS cloud architecture comprising 50 victim machines across 5 functional departments (Finance, HR, Development, Management, IT), 30 server instances, and a botnet of 500 attacking nodes generating traffic over 10 capture days in February/March 2018.
+- **Capture Environment:** An AWS cloud architecture comprising 50 victim machines across 5 functional departments (Finance, HR, Development, Management, IT), 30 server instances, and a botnet of 500 attacking nodes generating traffic over 10 capture days in February/March 2018.
 - **Extraction Tool:** CICFlowMeter-V3.
 - **Files Present:** 10 physical CSV files in `data/raw/cse_cic_ids2018/`.
 - **Columns per File:** 80 columns (except `Thuesday-20-02-2018` which has 84 columns due to exporter metadata).
@@ -178,7 +178,7 @@ Specifically, 6 of the 10 R10 features are **physically absent** from the UNSW-N
 
 ### Why Fabrication is Strictly Forbidden
 - **Scientific Integrity:** Imputing missing flags (e.g. setting SYN=0 or median imputation) or synthesizing packet length standard deviations creates ungrounded mathematical artifacts. Models evaluated on fabricated features learn classifier boundaries on artificial numbers, not real network traffic.
-- **Validating Tool Heterogeneity:** In real-world enterprise deployments, telemetry often originates from heterogeneous sensors (Zeek, NetFlow, IPFIX) that do not provide full packet flag inspections.
+- **Validating Tool Heterogeneity:** In real-world network deployments, telemetry often originates from heterogeneous sensors (Zeek, NetFlow, IPFIX) that do not provide full packet flag inspections.
 - **The R4 Contract:** Under Decision D-002, UNSW-NB15 is evaluated under the native **4-Feature Contract (R4)**:
   - `flow_duration_ms`
   - `flow_packets_per_s`

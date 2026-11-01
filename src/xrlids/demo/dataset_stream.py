@@ -20,7 +20,7 @@ CATEGORIES: dict[str, str] = {
     "ddos": "Friday Afternoon — DDoS Attacks + Benign",
     "dos": "Wednesday — DoS Hulk / Slowloris + Benign",
     "portscan": "Friday Afternoon — PortScan Reconnaissance + Benign",
-    "benign": "Monday — Normal Enterprise Benign Traffic Only",
+    "benign": "Monday — Normal Benign Traffic Only",
 }
 
 

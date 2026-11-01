@@ -6,7 +6,7 @@ Project: **XRL-IDARS v1** · Repository: `fyp-xrlids`
 ```text
 PHASE 0 — BASELINE REPOSITORY AUDIT COMPLETE (docs/PROJECT_BASELINE.md)
 PHASE 1 — R10-FLOWSEQ SPECIFICATION & MODEL ACCEPTANCE COMPLETE (docs/research/)
-PHASE 2 — ENTERPRISE 79-COLUMN FULL-POPULATION TRAINING COMPLETE (R4 -> R78, CIC-IDS2017 & CSE-CIC-IDS2018)
+PHASE 2 — FULL-POPULATION 79-COLUMN TRAINING COMPLETE (R4 -> R78, CIC-IDS2017 & CSE-CIC-IDS2018)
 PHASE 3 — XGBOOST PRIMARY CHAMPION + RANDOM FOREST AUDIT CHALLENGER PROMOTED (models/registry/)
 PHASE 4 — HANDS-ON 178-CHECK FORENSIC AUTHENTICITY AUDIT PASSED (docs/ENTERPRISE_79COL_AUDIT_REPORT.md)
 PHASE 5 — DETECTION, EXPLAINABILITY (TREESHAP) & DQN ADVISORY RESPONSE VERIFIED
@@ -15,8 +15,8 @@ PHASE 7 — GENUINE END-TO-END DEMONSTRATION VERIFIED (scripts/verify_fresh_clon
 PRODUCTION DEPLOYMENT — LAB & RESEARCH VALIDATED (AUTONOMOUS KERNEL ENFORCEMENT GUARDED BY SAFETY GATE)
 ```
 
-Phase: **ALL ENTERPRISE ML LIFECYCLE & SYSTEM UNIFICATION PHASES COMPLETE (2026-11-01)**
-Overall: **Full-population (`sample_limit=None`) Enterprise 79-Column (`R4` -> `R78`, 78 predictive features + 1 `Label` column) progressive feature sweep completed across CIC-IDS2017 (`1,775,411` clean flows) and CSE-CIC-IDS2018 (`4,145,235` clean flows) for both Random Forest and XGBoost (`docs/ENTERPRISE_79COL_ML_LIFECYCLE.md`). XGBoost promoted to Primary Production Champion (`99.89%` accuracy / `0.9970` F1 / `0.04%` FPR on CIC-IDS2017 `R78`; `98.97%` accuracy / `0.9678` F1 / `0.02%` FPR on CSE-CIC-IDS2018 `R78`; `98.30%` accuracy on live `R10`) with Random Forest retained as Audit Challenger. Verified by 178/178 practical forensic checks (`scripts/experiments/audit_enterprise_79col_models.py`) and 720+ automated pytest checks.**
+Phase: **ALL ML LIFECYCLE & SYSTEM UNIFICATION PHASES COMPLETE (2026-11-01)**
+Overall: **Full-population (`sample_limit=None`) 79-Column (`R4` -> `R78`, 78 predictive features + 1 `Label` column) progressive feature sweep completed across CIC-IDS2017 (`1,775,411` clean flows) and CSE-CIC-IDS2018 (`4,145,235` clean flows) for both Random Forest and XGBoost (`docs/ENTERPRISE_79COL_ML_LIFECYCLE.md`). XGBoost promoted to Primary Production Champion (`99.89%` accuracy / `0.9970` F1 / `0.04%` FPR on CIC-IDS2017 `R78`; `98.97%` accuracy / `0.9678` F1 / `0.02%` FPR on CSE-CIC-IDS2018 `R78`; `98.30%` accuracy on live `R10`) with Random Forest retained as Audit Challenger. Verified by 178/178 practical forensic checks (`scripts/experiments/audit_enterprise_79col_models.py`) and 720+ automated pytest checks.**
 
 Legend: ✅ done / verified · 🟡 implemented / empirically observed on partial data · ⛔ blocked on research decision · ⬜ planned / not started
 

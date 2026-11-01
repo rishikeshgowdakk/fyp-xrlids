@@ -1,7 +1,7 @@
 # XRL-IDARS — Architectural Manifesto: Why XGBoost Over Random Forest
 
 **Artifact ID:** `MANIFESTO-XGBOOST-VS-RF-001`  
-**Classification:** Enterprise Engineering Rationale, Theoretical Foundations, & Operational Justification  
+**Classification:** Engineering Rationale, Theoretical Foundations, & Operational Justification  
 **Status:** COMPLETE & AUTHORITATIVE  
 **Date:** November 1, 2026  
 **Lead Architect:** Senior Detection Engineer & Systems Architect  
@@ -11,7 +11,7 @@
 
 ## 1. Executive Summary & The Architectural Shift
 
-The Explainable Reinforcement Learning-Based Intrusion Detection and Autonomous Response System (**XRL-IDARS**) initially adopted **Random Forest** during Phase 1 as an academic baseline. However, comprehensive empirical evaluation across **7,002,747 training flows** and **2,042,828 untouched held-out test flows** on three canonical benchmark datasets (**CIC-IDS2017**, **CSE-CIC-IDS2018**, and **UNSW-NB15**) has proven that **XGBoost (`XGBoostDetector`) is overwhelmingly superior to Random Forest for enterprise-grade network intrusion detection**.
+The Explainable Reinforcement Learning-Based Intrusion Detection and Autonomous Response System (**XRL-IDARS**) initially adopted **Random Forest** during Phase 1 as an academic baseline. However, comprehensive empirical evaluation across **7,002,747 training flows** and **2,042,828 untouched held-out test flows** on three canonical benchmark datasets (**CIC-IDS2017**, **CSE-CIC-IDS2018**, and **UNSW-NB15**) has proven that **XGBoost (`XGBoostDetector`) is overwhelmingly superior to Random Forest for high-throughput network intrusion detection**.
 
 This document establishes the rigorous mathematical, algorithmic, operational, and architectural justification for establishing **XGBoost as the primary operational perception champion**, relegating Random Forest to a secondary offline academic comparator.
 
@@ -19,7 +19,7 @@ This document establishes the rigorous mathematical, algorithmic, operational, a
 
 ## 2. Empirical Ground Truth: Head-to-Head Performance Matrix
 
-### 2.1 Enterprise 79-Column (`R78`: 78 Predictive Features + 1 Label Column) Full-Population Evaluation
+### 2.1 Full 79-Column (`R78`: 78 Predictive Features + 1 Label Column) Full-Population Evaluation
 Trained and evaluated on the **100% full clean populations (`sample_limit=None`)** of **CIC-IDS2017** (`1,775,411` flows) and **CSE-CIC-IDS2018** (`4,145,235` flows) across all 8 progressive feature rungs (`R4` $\to$ `R78`):
 
 | Evaluation Dimension | Metric | Random Forest (`R78`) | XGBoost (`R78` Champion) | Operational Delta & Impact |
@@ -82,7 +82,7 @@ $$\text{Error} = \text{Bias}^2 + \text{Variance} + \text{Noise}$$
 
 ---
 
-## 4. Four Core Operational Cases: Why XGBoost Wins in Real Enterprise SOCs
+## 4. Four Core Operational Cases: Why XGBoost Wins in Real SOC Environments
 
 ### Case 1: Alert Fatigue & False Positive Reduction (-75% False Alarms)
 In a modern Security Operations Center (SOC), **Alert Fatigue is the #1 cause of catastrophic security breaches**. When an intrusion detection system floods analysts with thousands of false tickets, analysts suffer cognitive exhaustion, start ignoring alerts, or increase detection thresholds, allowing real attackers to slip through unnoticed.
@@ -96,11 +96,11 @@ In a modern Security Operations Center (SOC), **Alert Fatigue is the #1 cause of
   - With an attack precision of **94.53%** (vs 80.89% for RF), when an XGBoost alarm fires, an analyst knows that **95 out of 100 times it is a real adversary**, not benign background traffic.
 
 ### Case 2: Wire-Speed Latency & Real-Time Throughput (123x Speedup)
-A network intrusion detection system deployed on enterprise ingress or perimeter gateways must process network flows without introducing bottleneck delay or dropping packets:
+A network intrusion detection system deployed on ingress or perimeter gateways must process network flows without introducing bottleneck delay or dropping packets:
 
 - **Random Forest Inference Latency**: **$37.01\,\text{ms}$ per flow**.
   - Single-thread throughput capacity: $\approx \frac{1000}{37.01} \approx \mathbf{27\,\text{flows/second per core}}$.
-  - In a standard enterprise environment experiencing 5,000 flows/second, Random Forest would require over **180 dedicated CPU cores** simply to evaluate tabular features, or it would experience socket buffer overruns and packet drops.
+  - In an active network environment experiencing 5,000 flows/second, Random Forest would require over **180 dedicated CPU cores** simply to evaluate tabular features, or it would experience socket buffer overruns and packet drops.
 - **XGBoost Inference Latency**: **$0.30\,\text{ms}$ per flow (300 microseconds)**.
   - Single-thread throughput capacity: $\approx \frac{1000}{0.30} \approx \mathbf{3,333\,\text{flows/second per core}}$.
   - A single CPU core handles over 3,000 flows/second with zero packet drop.
@@ -191,7 +191,7 @@ When defending this architectural choice in a thesis presentation, viva, or engi
 2. **Cite the Regularized Second-Order Math**:
    > *"By migrating to XGBoost with second-order gradient boosting, shrinkage ($\eta=0.1$), and L2 leaf regularization ($\lambda=1.0$), we reduced false alarms by 75% on CSE-CIC-IDS2018 while achieving 98.17% accuracy and cutting inference latency to 0.30 ms (a 123x speedup)."*
 3. **Emphasize the Autonomous Safety Feedback**:
-   > *"In an autonomous response system, false alarms cause self-inflicted network denial-of-service. XGBoost's 94.5% attack precision ensures that automated containment actions executed by our Dueling DQN agent protect critical enterprise assets without accidentally quarantining legitimate business servers."*
+   > *"In an autonomous response system, false alarms cause self-inflicted network denial-of-service. XGBoost's 94.5% attack precision ensures that automated containment actions executed by our Dueling DQN agent protect critical network assets without accidentally quarantining legitimate business servers."*
 4. **Highlight Complete Explainability Parity**:
    > *"Both models are tree ensembles. We lose zero explainability: TreeSHAP computes exact, mathematically proven polynomial feature attributions on XGBoost trees even faster than on Random Forest."*
 

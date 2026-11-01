@@ -15,10 +15,10 @@ Dedicated to held-out empirical benchmark evaluations, multi-model comparisons, 
 
 #### 1. 📊 Section 1: Dataset Explorer & Evaluation
 - Evaluates held-out benchmark splits across benchmark configurations:
-  - **CIC-IDS2017** (Enterprise Champion — 355,833 aligned test flows, R78/R10 contract)
-  - **CSE-CIC-IDS2018** (Enterprise Cloud — 1,662,419 test flows, R78/R10 contract)
+  - **CIC-IDS2017** (Flagship Champion — 355,833 aligned test flows, R78/R10 contract)
+  - **CSE-CIC-IDS2018** (Cloud Testbed — 1,662,419 test flows, R78/R10 contract)
   - **CSE-CIC-IDS2018 Temporal Holdout** (1,631,630 test flows across chronological future days)
-  - **UNSW-NB15** (Auxiliary Phase 1 Reference — 24,496 test flows, R4 contract; strictly excluded from enterprise 79-column modeling)
+  - **UNSW-NB15** (Auxiliary Phase 1 Reference — 24,496 test flows, R4 contract; strictly excluded from full 79-column modeling)
 - Population slice toggle: Aligned Sequence Slice ($355,833$) vs Tabular Split ($355,865$), with the exact 32-flow boundary derivation documented ($8 \text{ capture files} \times (T-1) \text{ boundary flows for } T=5$).
 - High-level metric tiles: Accuracy, Precision, Recall, F1-Score, ROC-AUC, PR-AUC.
 - Held-out Confusion Matrix visualizer (TN, FP, FN, TP).
@@ -57,7 +57,7 @@ Dedicated to held-out empirical benchmark evaluations, multi-model comparisons, 
 
 #### 5. 🛡️ Section 5: Autonomous Response
 - Controlled benchmark comparing trained Deep Q-Network against the zero-parameter `CostOptimalThresholdPolicy` on held-out 355k test flows.
-- Multi-regime selector: Standard Enterprise, High Availability, High Security Enclave across 3-action and 4-action modes.
+- Multi-regime selector: Standard, High Availability, High Security Enclave across 3-action and 4-action modes.
 - Paired statistical comparison with 95% bootstrap CI and p-values.
 - Highlights that the analytic Cost-Optimal baseline beats DQN in 4 of 6 settings (up to 20.12% lower cost) and executes ~51x faster (1.95 µs vs 100.23 µs policy-only).
 - Deterministic Safety Gate status: 100% authoritative override on invalid actions. Production autonomous enforcement remains strictly `NO-GO`.

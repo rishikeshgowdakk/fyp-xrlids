@@ -144,7 +144,7 @@ class ModelManager:
                 xgb_path = self.repo_root / "models" / "xgboost" / "xgboost_cicids2017.json"
             self.model = XGBoostDetector.load(xgb_path)
             self.model_name = (
-                f"XGBoost Enterprise 79-Column Champion ({self.dataset.upper()})"
+                f"XGBoost Full 79-Column Champion ({self.dataset.upper()})"
                 if self.feature_contract == "R78"
                 else "XGBoost Production Champion Detector"
             )
@@ -169,7 +169,7 @@ class ModelManager:
             import joblib
             self.model = joblib.load(rf_path)
             self.model_name = (
-                f"Random Forest Enterprise 79-Column Challenger ({self.dataset.upper()})"
+                f"Random Forest Full 79-Column Challenger ({self.dataset.upper()})"
                 if self.feature_contract == "R78"
                 else "Random Forest Challenger Detector"
             )

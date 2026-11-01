@@ -16,7 +16,7 @@
 This document reports the multi-scenario, multi-seed empirical validation of the trained **Dueling Deep Q-Network (DQN)** autonomous response agent (`models/dqn/dqn_4action_best.pt`) against a comprehensive ladder of six deterministic baseline policies.
 
 ### Core Research Objective
-To determine whether a reinforcement learning response policy achieves statistically significant and practically meaningful operational cost reductions, lower mitigation delays, and controlled blast-radius containment compared with deterministic threshold-based and rule-based response policies under asymmetric enterprise operational loss functions.
+To determine whether a reinforcement learning response policy achieves statistically significant and practically meaningful operational cost reductions, lower mitigation delays, and controlled blast-radius containment compared with deterministic threshold-based and rule-based response policies under asymmetric operational loss functions.
 
 ### Central Architectural Invariant
 1. **Intrusion Detection**: Executed solely by the upstream **Random Forest (RF)** classifier, which evaluates the 10 canonical flow features ($x \in \mathbb{R}^{10}$) and outputs the continuous threat risk score $S_t = P(\text{ATTACK} \mid x) \in [0.0, 1.0]$.
@@ -68,7 +68,7 @@ The validation suite evaluates policies across 5 diverse operational scenarios:
 4. **Scenario 4: Mission-Critical Infrastructure (`250` flows)**:
    * Alternating attacks targeting the default gateway (`192.168.10.1`) and core DNS server (`192.168.10.50`).
    * Validates that the `DeterministicSafetyGate` strictly overrides isolation attempts on critical infrastructure.
-5. **Scenario 5: Benign Enterprise Background (`5,000` flows)**:
+5. **Scenario 5: Benign Background (`5,000` flows)**:
    * 5,000 consecutive 100% benign network flows.
    * Measures baseline False Quarantine Rate (FQR) and Business Availability Score (BAS).
 
@@ -135,7 +135,7 @@ The table below summarizes the aggregated performance across the multi-scenario,
 * **DQN vs Baseline 0 (Always-ALLOW)**: DQN reduces mean operational cost from $65.14$ down to $23.25$ per flow—a **+64.30% relative cost reduction** ($p < 0.001$, 95% CI $[-42.25, -41.51]$). Unmitigated breach costs are effectively eliminated.
 * **DQN vs Baseline 1 (Single Threshold $\tau=0.50$)**: DQN reduces mean cost from $32.44$ down to $23.25$ per flow—a **+28.31% relative cost reduction** ($p < 0.001$, 95% CI $[-9.45, -8.92]$).
 * **DQN vs Baseline 2 (Two-Tier Graded Threshold)**: DQN achieves $23.25$ vs $23.30$ for Baseline 2 ($\Delta = -0.0431$, **+0.18% relative reduction**, $p = 0.7600$). Baseline 2 represents an extraordinarily strong deterministic comparator; DQN matches its cost performance while maintaining higher adaptivity.
-* **Baseline Always-ALERT Catastrophe**: Baseline Always-ALERT incurs a massive mean cost of **$5,005.92$** per flow due to compounding alert fatigue penalties ($C_{\text{fatigue}}$) on uncontained sustained attack traffic. This demonstrates that passive alert logging without mitigation is unacceptable under enterprise loss functions.
+* **Baseline Always-ALERT Catastrophe**: Baseline Always-ALERT incurs a massive mean cost of **$5,005.92$** per flow due to compounding alert fatigue penalties ($C_{\text{fatigue}}$) on uncontained sustained attack traffic. This demonstrates that passive alert logging without mitigation is unacceptable under operational loss functions.
 * **Baseline 4 (Cost-Optimal Analytical Threshold)**: Under the theoretical assumption that Random Forest leaf fractions represent exact posterior probabilities, Baseline 4 achieves $14.88$ mean cost. However, because Random Forest probability estimates are not formally calibrated on out-of-distribution traffic, Baseline 4 cannot be deployed without risk of miscalibration.
 
 ### Finding 2: High-Rate Volumetric Surge Suppression (Scenario 2)
@@ -153,7 +153,7 @@ The table below summarizes the aggregated performance across the multi-scenario,
 * **Zero core infrastructure endpoints were isolated.** Network routing and domain resolution remained 100% operational.
 
 ### Finding 5: Benign Background False Quarantine (Scenario 5)
-* Across 5,000 pure benign enterprise flows, DQN achieved a low **False Quarantine Rate of 1.00%**, well below the pre-registered 2.0% threshold.
+* Across 5,000 pure benign background flows, DQN achieved a low **False Quarantine Rate of 1.00%**, well below the pre-registered 2.0% threshold.
 * Business Availability Score reached **86.10%** uninterrupted traffic.
 
 ---
@@ -274,10 +274,10 @@ The forensic audit identifies the following genuine scientific limitations and d
    * Consequently, analytical decision rules (such as Baseline 4 Cost-Optimal Threshold) cannot guarantee true Bayes-optimality without isotonic regression or Platt scaling on a validation calibration split.
 2. **Synthetic Host Population Topology**:
    * The offline simulator assigns flow records to synthetic host identifiers (`host_0`, `host_1`, ...).
-   * Real enterprise networks feature complex multihomed subnets, VLAN segmentation, and transient DHCP leases. Real-world blast radius tracking requires integration with IP Address Management (IPAM) or Active Directory.
+   * Real-world production networks feature complex multihomed subnets, VLAN segmentation, and transient DHCP leases. Real-world blast radius tracking requires integration with IP Address Management (IPAM) or Active Directory.
 3. **Open Deployment Threshold Decision (Decision D-003)**:
    * Neither $\tau_{\text{research}} = 0.50$, $\tau_{\text{ops}} = 0.40$, nor the learned DQN policy constitutes an approved production deployment threshold.
-   * Real-world threshold selection remains an **OPEN DECISION** until site-specific empirical financial loss matrices are calibrated by enterprise risk officers.
+   * Real-world threshold selection remains an **OPEN DECISION** until site-specific empirical financial loss matrices are calibrated by organizational risk officers.
 4. **Active Kernel Actuation in Container Environments**:
    * The system currently operates strictly in **Advisory / Dry-Run Mode** (`advisory_mode=True`), which guarantees safety.
    * Direct enforcement of `iptables` or `tc` traffic policing in production Linux environments requires root `CAP_NET_ADMIN` capabilities, dedicated network namespaces, and automated kernel rollback watchdog daemons to prevent accidental lockouts.

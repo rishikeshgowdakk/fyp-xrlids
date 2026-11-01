@@ -118,11 +118,11 @@ BENCHMARK_CONFIGS = {
         "accuracy_fusion": "98.92%",
         "f1_fusion": "0.9585",
         "role": "Primary flagship; Dueling DQN autonomous response policy trained on these flow states.",
-        "description": "Enterprise lab benchmark containing Friday DDoS, Wednesday DoS (Hulk/Slowloris), and PortScan attacks.",
+        "description": "Lab benchmark containing Friday DDoS, Wednesday DoS (Hulk/Slowloris), and PortScan attacks.",
     },
     "cse2018": {
         "id": "cse2018",
-        "name": "CSE-CIC-IDS2018 (Enterprise Cloud Benchmark)",
+        "name": "CSE-CIC-IDS2018 (Cloud Benchmark)",
         "short_name": "CSE-CIC-IDS2018",
         "exp_dir": REPO_ROOT / "results" / "experiments" / "EXP-P1-CSE2018-R10-MULTI-001",
         "contract": "R10 (10 features)",
@@ -133,7 +133,7 @@ BENCHMARK_CONFIGS = {
         "f1_xgb": "0.9164",
         "accuracy_fusion": "98.17%",
         "f1_fusion": "0.9164",
-        "role": "Large-scale AWS enterprise cloud testbed; 8.3M deduplicated flows across all 10 days.",
+        "role": "Large-scale AWS cloud testbed; 8.3M deduplicated flows across all 10 days.",
         "description": "Amazon AWS infrastructure with 500 victim servers and diverse multi-day attack fleets.",
     },
     "unswnb15": {
@@ -149,8 +149,8 @@ BENCHMARK_CONFIGS = {
         "f1_xgb": "0.8471",
         "accuracy_fusion": "86.83%",
         "f1_fusion": "0.8471",
-        "role": "Auxiliary schema degradation study (Argus omitted TCP flags; strictly excluded from enterprise 79-column models).",
-        "description": "Auxiliary Phase 1 reference benchmark evaluated under degraded 4-feature contract; excluded from enterprise modeling.",
+        "role": "Auxiliary schema degradation study (Argus omitted TCP flags; strictly excluded from full 79-column models).",
+        "description": "Auxiliary Phase 1 reference benchmark evaluated under degraded 4-feature contract; excluded from prototype modeling.",
     },
     "cse2018_temporal": {
         "id": "cse2018_temporal",

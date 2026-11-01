@@ -8,7 +8,7 @@
 [![Architecture](https://img.shields.io/badge/Architecture-XGBoost%20Champion%20%2B%20RF%20Challenger%20%2B%20TreeSHAP%20%2B%20DQN-orange)](docs/architecture/SYSTEM_ARCHITECTURE.md)
 
 > **Operational Truth & Architecture Baseline:**
-> - **Enterprise 79-Column (`R78`) & Live (`R10`) Champion Detector:** Trained end-to-end across all 8 progressive feature rungs (`R4`, `R10`, `R15`, `R20`, `R30`, `R45`, `R60`, `R78` — up to all **79 columns**: 78 predictive CICFlowMeter features + 1 `Label` column) on **100% of the clean populations** of **CIC-IDS2017** (`1,775,411` flows) and **CSE-CIC-IDS2018** (`4,145,235` flows). **XGBoost (`models/xgboost/`)** is promoted as the **Primary Production Champion** (`99.89%` accuracy / `0.9970` F1 / `0.04%` FPR on CIC-IDS2017 `R78`; `98.97%` accuracy / `0.9678` F1 / `0.02%` FPR on CSE-CIC-IDS2018 `R78`; `98.30%` accuracy / `0.9553` F1 on live `R10`), with **Random Forest (`models/rf/`)** retained as the **Audit Challenger** (`99.85%` on CIC-IDS2017 `R78`, `98.64%` on CSE-CIC-IDS2018 `R78`).
+> - **Full 79-Column (`R78`) & Live (`R10`) Champion Detector:** Trained end-to-end across all 8 progressive feature rungs (`R4`, `R10`, `R15`, `R20`, `R30`, `R45`, `R60`, `R78` — up to all **79 columns**: 78 predictive CICFlowMeter features + 1 `Label` column) on **100% of the clean populations** of **CIC-IDS2017** (`1,775,411` flows) and **CSE-CIC-IDS2018** (`4,145,235` flows). **XGBoost (`models/xgboost/`)** is promoted as the **Primary Production Champion** (`99.89%` accuracy / `0.9970` F1 / `0.04%` FPR on CIC-IDS2017 `R78`; `98.97%` accuracy / `0.9678` F1 / `0.02%` FPR on CSE-CIC-IDS2018 `R78`; `98.30%` accuracy / `0.9553` F1 on live `R10`), with **Random Forest (`models/rf/`)** retained as the **Audit Challenger** (`99.85%` on CIC-IDS2017 `R78`, `98.64%` on CSE-CIC-IDS2018 `R78`).
 > - **Decommissioned Legacy Sequence Fusion:** Legacy LSTM and convex score-fusion paths have been formally retired due to zero sequential order gain on tabular flow exports and cold-start window blindness.
 > - **Mode Distinction:** LIVE, PCAP, SAMPLE, and RESEARCH modes are explicitly separated across the backend and dashboards. Research benchmark results are never presented as live detection results.
 
@@ -39,8 +39,8 @@
 
 | Document | What it covers |
 |---|---|
-| [Enterprise 79-Column ML Lifecycle](docs/ENTERPRISE_79COL_ML_LIFECYCLE.md) | Full-population (`R4` $\to$ `R78`, 79 columns) Palo Alto / CrowdStrike-grade ML training & progression |
-| [Enterprise 79-Column Practical Audit](docs/ENTERPRISE_79COL_AUDIT_REPORT.md) | 178-check independent forensic & code-level authenticity audit of all 32 trained models |
+| [Full 79-Column ML Lifecycle](docs/ENTERPRISE_79COL_ML_LIFECYCLE.md) | Full-population (`R4` $\to$ `R78`, 79 columns) progressive ML training & evaluation |
+| [Practical Model Audit Report](docs/ENTERPRISE_79COL_AUDIT_REPORT.md) | 178-check independent forensic & code-level authenticity audit of all 32 trained models |
 | [System Architecture](docs/architecture/SYSTEM_ARCHITECTURE.md) | Authoritative operational pipeline, data flows, and safety boundaries |
 | [Implementation Status](docs/IMPLEMENTATION_STATUS.md) | 21-component master status scorecard and verification evidence |
 | [Comprehensive Test Report](docs/TEST_REPORT.md) | Authoritative test suite progression and coverage |
@@ -70,7 +70,7 @@ Traditional Network Intrusion Detection Systems (NIDS) suffer from three critica
 graph TD
     A[Raw Network Traffic / PCAP Replay] --> B[Scapy Ingestion Engine]
     B --> C[Canonical FlowEngine - Bidirectional 5-Tuple]
-    C --> D[Feature Extraction - R78 Enterprise / R10 Live]
+    C --> D[Feature Extraction - R78 Full / R10 Live]
     D --> E[StandardScaler Transform]
     D --> F[Deterministic Rule Engine - RFC 793/1122]
     E --> G[XGBoost Production Champion / RF Challenger]
