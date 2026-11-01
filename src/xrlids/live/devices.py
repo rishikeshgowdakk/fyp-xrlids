@@ -487,29 +487,55 @@ class DeviceTracker:
                     device.live_seen = True
 
         # Trigger gentle background discovery probe periodically or on explicit request
-        if probe or (now - self._last_probe_ts) > 15.0:
+        if probe or (now - self._last_probe_ts) > 10.0:
             self._last_probe_ts = now
             self._trigger_background_probe()
 
     def _trigger_background_probe(self) -> None:
-        """Send a gentle, non-blocking subnet broadcast ping in a background daemon thread.
+        """Send gentle subnet broadcast and parallel neighbor pings in a background daemon thread.
 
-        Awakens idle devices on the LAN so their replies update the kernel neighbour table.
+        Awakens idle devices on the LAN so their replies update the kernel neighbour table in real-time.
         """
         bcast = self._network.broadcast_ip
-        if not bcast:
-            return
+        ips_to_probe: list[str] = []
+        with self._lock:
+            for d in self._devices.values():
+                if d.ip and not d.is_local:
+                    ips_to_probe.append(d.ip)
 
         def _run_probe() -> None:
-            try:
-                subprocess.run(
-                    ["ping", "-c", "1", "-b", "-W", "1", bcast],
-                    capture_output=True,
-                    timeout=2,
-                    check=False,
-                )
-            except Exception:
-                pass
+            # 1. Subnet broadcast ping
+            if bcast:
+                try:
+                    subprocess.run(
+                        ["ping", "-c", "1", "-b", "-W", "1", bcast],
+                        capture_output=True,
+                        timeout=1.5,
+                        check=False,
+                    )
+                except Exception:
+                    pass
+
+            # 2. Parallel unicast pings to wake up known neighbors (e.g. other laptops/phones)
+            def _ping_neighbor(target_ip: str) -> None:
+                try:
+                    subprocess.run(
+                        ["ping", "-c", "1", "-W", "1", target_ip],
+                        capture_output=True,
+                        timeout=1.5,
+                        check=False,
+                    )
+                except Exception:
+                    pass
+
+            probe_threads = [
+                threading.Thread(target=_ping_neighbor, args=(ip,), daemon=True)
+                for ip in ips_to_probe
+            ]
+            for t in probe_threads:
+                t.start()
+            for t in probe_threads:
+                t.join(timeout=1.5)
 
         threading.Thread(
             target=_run_probe, daemon=True, name="DeviceDiscoveryProbe"
@@ -565,8 +591,10 @@ class DeviceTracker:
         now = time.time()
         network = self._network
         if network.local_mac:
-            local = self._ensure(network.local_mac, now, evidence="local interface")
+            local = self._ensure(network.local_mac, now, evidence="local interface", live=True)
             local.is_local = True
+            local.live_seen = True
+            local.state = "reachable"
             if network.local_ip:
                 self._set_ip(local, network.local_ip, now, "local interface")
             if network.local_hostname:

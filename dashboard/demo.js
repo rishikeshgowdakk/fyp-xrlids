@@ -190,7 +190,7 @@ function renderDetectionTable(detections) {
     let srcBadge = '<span class="badge badge-none">NONE</span>';
     if (d.detection_source === 'RULE') srcBadge = '<span class="badge badge-rule">RULE</span>';
     else if (d.detection_source === 'HYBRID') srcBadge = '<span class="badge badge-hybrid">HYBRID</span>';
-    else if (d.detection_source && d.detection_source.includes('RF')) srcBadge = '<span class="badge badge-rf">RF</span>';
+    else if (d.detection_source && (d.detection_source.includes('XGB') || d.detection_source.includes('RF'))) srcBadge = '<span class="badge badge-rf">XGBOOST</span>';
 
     const rulesStr = (d.rule_matches && d.rule_matches.length > 0) ? d.rule_matches.join(', ') : 'None';
     const isSelected = (selectedFlowId === d.flow_id);
@@ -429,11 +429,19 @@ async function switchMode() {
   if (!sel) return;
   const mode = sel.value;
   try {
+    const body = { mode: mode, benchmark: 'cicids2017' };
+    if (mode === 'live') {
+      body.interface = 'wlo1';
+    }
     const res = await fetch('/api/demo/start', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ mode: mode, benchmark: 'cicids2017' })
+      body: JSON.stringify(body)
     });
+    const data = await res.json();
+    if (data.error) {
+      alert('Mode notice: ' + data.error);
+    }
     pollDemoStatus();
   } catch (err) {
     console.error('Mode switch failed:', err);
@@ -444,10 +452,14 @@ async function startMonitoring() {
   try {
     const sel = document.getElementById('select-mode');
     const mode = sel ? sel.value : 'isolated_lab';
+    const body = { mode: mode, benchmark: 'cicids2017' };
+    if (mode === 'live') {
+      body.interface = 'wlo1';
+    }
     const res = await fetch('/api/demo/start', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ mode: mode, benchmark: 'cicids2017' })
+      body: JSON.stringify(body)
     });
     const data = await res.json();
     if (data.error) {
@@ -555,7 +567,7 @@ function renderDemoDevices(data) {
   networkEl.textContent = parts.join(" · ") || "Passive WiFi Discovery (wlo1)";
 
   const devices = data.devices || [];
-  const seenCount = devices.filter(d => d.live_seen || d.state === 'reachable' || d.state === 'delay').length;
+  const seenCount = devices.filter(d => d.is_local || d.live_seen || d.state === 'reachable' || d.state === 'delay').length;
   if (badgeEl) {
     badgeEl.textContent = `${devices.length} Devices (${seenCount} Active)`;
   }
@@ -571,10 +583,13 @@ function renderDemoDevices(data) {
     if (d.is_gateway) badges.push('<span class="badge badge-rule">GATEWAY ROUTER</span>');
     const label = d.hostname || d.label || (d.is_gateway ? "Gateway Router" : "Local Device");
 
-    const isActive = d.live_seen || d.state === 'reachable' || d.state === 'delay';
+    const isLocal = Boolean(d.is_local);
+    const isActive = isLocal || d.live_seen || d.state === 'reachable' || d.state === 'delay';
     let ageStr = '';
-    if (isActive) {
-      const timeStr = d.age_s < 5 ? 'now' : Math.round(d.age_s) + 's ago';
+    if (isLocal) {
+      ageStr = `<span style="color:#10b981;font-weight:600;">● Active</span> (local host)`;
+    } else if (isActive) {
+      const timeStr = (d.age_s != null && d.age_s < 5) ? 'now' : Math.round(d.age_s || 0) + 's ago';
       ageStr = `<span style="color:#10b981;font-weight:600;">● Active</span> (${timeStr})`;
     } else {
       const timeStr = d.age_s != null && d.age_s < 3600 ? Math.round(d.age_s) + 's ago' : 'cached';
