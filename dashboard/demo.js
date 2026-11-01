@@ -190,7 +190,7 @@ function renderDetectionTable(detections) {
     let srcBadge = '<span class="badge badge-none">NONE</span>';
     if (d.detection_source === 'RULE') srcBadge = '<span class="badge badge-rule">RULE</span>';
     else if (d.detection_source === 'HYBRID') srcBadge = '<span class="badge badge-hybrid">HYBRID</span>';
-    else if (d.detection_source && d.detection_source.includes('RF')) srcBadge = '<span class="badge badge-rf">RF</span>';
+    else if (d.detection_source && (d.detection_source.includes('XGB') || d.detection_source.includes('RF'))) srcBadge = '<span class="badge badge-rf">XGBOOST</span>';
 
     const rulesStr = (d.rule_matches && d.rule_matches.length > 0) ? d.rule_matches.join(', ') : 'None';
     const isSelected = (selectedFlowId === d.flow_id);

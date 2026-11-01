@@ -44,7 +44,8 @@ class AlertEvent:
     deduplicated: bool = False
     rule_triggered: bool = False
     rule_matches: list[str] = field(default_factory=list)
-    detection_source: str = "RF"  # "RF", "RF+LSTM_FUSION", "RULE", "HYBRID"
+    detection_source: str = "XGBOOST"  # "XGBOOST", "RF", "RF+LSTM_FUSION", "RULE", "HYBRID"
+    xgb_score: float | None = None
     rf_score: float | None = None
     lstm_score: float | None = None
     fusion_score: float | None = None
@@ -76,7 +77,8 @@ class FlowObservation:
     is_simulated: bool = False
     rule_triggered: bool = False
     rule_matches: list[str] = field(default_factory=list)
-    detection_source: str = "NONE"  # "RF", "RF+LSTM_FUSION", "RULE", "HYBRID", "NONE"
+    detection_source: str = "NONE"  # "XGBOOST", "RF", "RF+LSTM_FUSION", "RULE", "HYBRID", "NONE"
+    xgb_score: float | None = None
     rf_score: float | None = None
     lstm_score: float | None = None
     fusion_score: float | None = None
@@ -174,9 +176,10 @@ class LiveLabMonitor:
 
         session_key = f"{flow.source_first_ip}->{flow.dest_first_ip}"
         rf_score = 0.0
+        xgb_score: float | None = None
         lstm_score: float | None = None
         fusion_score: float | None = None
-        inf_source = "RF"
+        inf_source = "XGBOOST"
 
         t0_inf = time.perf_counter()
         if self.inference_service is not None and hasattr(self.inference_service, "infer"):
@@ -185,16 +188,19 @@ class LiveLabMonitor:
                 session_key=session_key,
                 benchmark=self.benchmark,
                 threshold=self.alert_threshold,
+                primary_detector="xgboost",
             )
             pred = inf_res.prediction
             conf = float(inf_res.attack_score)
             rf_score = float(inf_res.rf_score)
+            xgb_score = float(inf_res.xgb_score) if inf_res.xgb_score is not None else conf
             lstm_score = float(inf_res.lstm_score) if inf_res.lstm_score is not None else None
             fusion_score = float(inf_res.fusion_score) if inf_res.fusion_score is not None else None
-            inf_source = "RF+LSTM_FUSION" if inf_res.inference_source == "RF+LSTM_FUSION" else "RF"
+            inf_source = "XGBOOST" if "XGB" in inf_res.inference_source else inf_res.inference_source
         elif self.engine is not None:
             pred, conf = self.engine.predict_features(features)
             rf_score = conf
+            xgb_score = conf
             inf_source = "RF"
         else:
             raise RuntimeError("Neither inference_service nor engine is configured on LiveLabMonitor")
@@ -293,6 +299,7 @@ class LiveLabMonitor:
             rule_triggered=rule_alert,
             rule_matches=rule_ids,
             detection_source=detection_source,
+            xgb_score=round(xgb_score, 4) if xgb_score is not None else None,
             rf_score=round(rf_score, 4) if rf_score is not None else None,
             lstm_score=round(lstm_score, 4) if lstm_score is not None else None,
             fusion_score=round(fusion_score, 4) if fusion_score is not None else None,
@@ -341,6 +348,7 @@ class LiveLabMonitor:
                 rule_triggered=rule_alert,
                 rule_matches=rule_ids,
                 detection_source=detection_source,
+                xgb_score=round(xgb_score, 4) if xgb_score is not None else None,
                 rf_score=round(rf_score, 4) if rf_score is not None else None,
                 lstm_score=round(lstm_score, 4) if lstm_score is not None else None,
                 fusion_score=round(fusion_score, 4) if fusion_score is not None else None,

@@ -873,19 +873,15 @@ class LiveSession:
                         "detection_source": (
                             f.get("detection_source")
                             if f.get("detection_source") not in ("NONE", None)
-                            else ("RF+LSTM_FUSION" if f.get("fusion_score") is not None else "RF")
+                            else ("XGBOOST" if f.get("xgb_score") is not None or f.get("attack_score") is not None else "RULE")
                         ),
                         "rf_score": f.get("rf_score"),
-                        "xgb_score": f.get("xgb_score"),
+                        "xgb_score": f.get("xgb_score") or f.get("attack_score"),
                         "lstm_score": f.get("lstm_score"),
                         "fusion_score": f.get("fusion_score"),
                         "attack_score": f.get("attack_score", 0.0),
                         "rule_matches": f.get("rule_matches", []),
-                        "model_used": f.get("model_name") or (
-                            "XGBoost_CICIDS2017"
-                            if f.get("detection_source") in ("XGB", "XGBOOST") or f.get("xgb_score") is not None
-                            else "RandomForest_CICIDS2017"
-                        ),
+                        "model_used": f.get("model_name") or "XGBoost_CICIDS2017",
                         "timestamp": f.get("timestamp", ""),
                         "src_endpoint": f.get("src_endpoint", ""),
                         "dst_endpoint": f.get("dst_endpoint", ""),
@@ -1377,9 +1373,10 @@ class LiveSession:
 
                     session_key = f"{src_ep}->{dst_ep}"
                     rf_score = 0.0
+                    xgb_score = None
                     lstm_score = None
                     fusion_score = None
-                    inf_source = "RF"
+                    inf_source = "XGBOOST"
 
                     if self.inference_service is not None and valid_features is not None:
                         inf_res = self.inference_service.infer(
@@ -1387,16 +1384,19 @@ class LiveSession:
                             session_key=session_key,
                             benchmark=bench,
                             threshold=RESEARCH_THRESHOLD,
+                            primary_detector="xgboost",
                         )
                         pred = inf_res.prediction
                         score = float(inf_res.attack_score)
                         rf_score = float(inf_res.rf_score)
+                        xgb_score = float(inf_res.xgb_score) if inf_res.xgb_score is not None else score
                         lstm_score = float(inf_res.lstm_score) if inf_res.lstm_score is not None else None
                         fusion_score = float(inf_res.fusion_score) if inf_res.fusion_score is not None else None
-                        inf_source = "RF+LSTM_FUSION" if inf_res.inference_source == "RF+LSTM_FUSION" else "RF"
+                        inf_source = "XGBOOST" if "XGB" in inf_res.inference_source else inf_res.inference_source
                     else:
                         pred, score = engine.predict_features(raw_features)
                         rf_score = score
+                        xgb_score = score
 
                     rule_matches = self.rule_engine.evaluate_features(
                         raw_features,
@@ -1462,6 +1462,7 @@ class LiveSession:
                         rule_matches=rule_ids,
                         detection_source=detection_src,
                         rf_score=round(rf_score, 4) if rf_score is not None else None,
+                        xgb_score=round(xgb_score, 4) if xgb_score is not None else None,
                         lstm_score=round(lstm_score, 4) if lstm_score is not None else None,
                         fusion_score=round(fusion_score, 4) if fusion_score is not None else None,
                         dqn_action=dqn_action_str,
@@ -1680,7 +1681,7 @@ class LiveSession:
 
             # Record event in timeline
             event_type = "FUSION_EVALUATED" if observation.fusion_score is not None else ("ALERT_GENERATED" if observation.is_alert else "FLOW_COMPLETED")
-            eval_src = "RF+LSTM_FUSION" if observation.fusion_score is not None else "RF"
+            eval_src = "XGBOOST" if getattr(observation, "xgb_score", None) is not None or "XGB" in str(observation.detection_source) else ("RF+LSTM_FUSION" if observation.fusion_score is not None else "XGBOOST")
             msg = (
                 f"Flow #{observation.flow_id} [{observation.protocol}] {observation.src_endpoint}->{observation.dst_endpoint}: "
                 f"{observation.prediction_label} ({observation.attack_score:.3f}) via {observation.detection_source if observation.detection_source != 'NONE' else eval_src}"
@@ -1693,10 +1694,11 @@ class LiveSession:
                 "timestamp": observation.timestamp,
                 "type": event_type,
                 "message": msg,
-                "source": "RF+LSTM_FUSION" if observation.fusion_score is not None else (observation.detection_source or "PIPELINE"),
+                "source": "RF+LSTM_FUSION" if observation.fusion_score is not None else (observation.detection_source or "XGBOOST"),
                 "flow_id": observation.flow_id,
                 "is_alert": observation.is_alert,
                 "attack_score": observation.attack_score,
+                "xgb_score": getattr(observation, "xgb_score", observation.attack_score),
                 "rf_score": observation.rf_score,
                 "lstm_score": observation.lstm_score,
                 "fusion_score": observation.fusion_score,
