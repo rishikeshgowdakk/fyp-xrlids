@@ -1,9 +1,9 @@
 # XRL-IDARS — Authoritative Dataset Overview & Feature Contract Specification
 
 > [!IMPORTANT]
-> **Enterprise 79-Column & Autonomous Response Scope (2 Datasets ONLY)**
-> - For all **Enterprise 79-Column ML Training**, **Feature Rung Sweeps (`R4` $\to$ `R78`)**, and **Causal Dueling DQN Autonomous Response**, the system strictly evaluates **two datasets only**: **CIC-IDS2017** (`1,775,411` clean flows) and **CSE-CIC-IDS2018** (`4,145,235` clean flows).
-> - **UNSW-NB15 is strictly excluded** from enterprise models because it was generated via Argus and Zeek, lacking the 78 CICFlowMeter feature vectors required for enterprise 79-column modeling. It is preserved strictly as an auxiliary Phase 1 academic reference for degraded $R_4$ fallback analysis.
+> **Full 79-Column & Autonomous Response Scope (2 Datasets ONLY)**
+> - For all **79-Column ML Training**, **Feature Rung Sweeps (`R4` $\to$ `R78`)**, and **Causal Dueling DQN Autonomous Response**, the system strictly evaluates **two datasets only**: **CIC-IDS2017** (`1,775,411` clean flows) and **CSE-CIC-IDS2018** (`4,145,235` clean flows).
+> - **UNSW-NB15 is strictly excluded** from 79-column models because it was generated via Argus and Zeek, lacking the 78 CICFlowMeter feature vectors required for 79-column modeling. It is preserved strictly as an auxiliary Phase 1 academic reference for degraded $R_4$ fallback analysis.
 >
 > **Scope:** Authoritative reference for dataset provenance, capture environments, schemas, class distributions, data-quality audits, and feature contract specifications (R10 and R4).  
 > **Status:** AUDITED, COMPLETED & FROZEN  

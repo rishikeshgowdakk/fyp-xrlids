@@ -96,8 +96,8 @@ graph TD
 
 ## 3. Feature Contracts & Dataset Scope
 
-- **Enterprise Scope (2 Datasets)**: Enterprise full-population models are trained and evaluated strictly on **CIC-IDS2017** (`1.77M` flows) and **CSE-CIC-IDS2018** (`4.14M` flows). **UNSW-NB15 is strictly excluded** from enterprise models because its exporter lacks the required 78 CICFlowMeter feature vectors.
-- **$R_{78}$ (Enterprise 79-Column / 78 Predictive Features Contract):** Complete enterprise feature contract spanning all statistical flow dynamics, inter-arrival times, packet length distributions, and bidirectional flag ratios (78 features + 1 `Label` column).
+- **Dataset Scope (2 Datasets)**: Full-population models are trained and evaluated strictly on **CIC-IDS2017** (`1.77M` flows) and **CSE-CIC-IDS2018** (`4.14M` flows). **UNSW-NB15 is strictly excluded** from 79-column models because its exporter lacks the required 78 CICFlowMeter feature vectors.
+- **$R_{78}$ (Full 79-Column / 78 Predictive Features Contract):** Complete feature contract spanning all statistical flow dynamics, inter-arrival times, packet length distributions, and bidirectional flag ratios (78 features + 1 `Label` column).
 - **$R_{10}$ (Line-Rate Live 10-Feature Contract):** Used for real-time live network capture and line-rate micro-benchmarking:
   `flow_duration_ms`, `flow_packets_per_s`, `flow_bytes_per_s`, `packet_length_mean`, `packet_length_std`, `syn_count`, `ack_count`, `rst_count`, `fin_count`, `syn_ack_ratio`.
 - **$R_4$ (Degraded 4-Feature Contract):** Used strictly for historical benchmark compatibility on UNSW-NB15:
@@ -193,8 +193,8 @@ Every metric reported below is derived from direct test execution on frozen held
 | **Random Forest (Baseline)** | CSE-CIC-IDS2018 Held-Out ($N=829,047$) | R78 (78 features) | $98.64\%$ | $97.10\%$ | $94.56\%$ | $0.9581$ | $0.54\%$ (3,752 FP) | $26.22\,\text{ms}$ | Baseline Comparator |
 
 > [!NOTE]
-> **Enterprise Dataset Scope (2 Datasets)**:
-> In accordance with enterprise SOC standards, full-population 79-column models and Dueling DQN response agents are trained and evaluated strictly on **CIC-IDS2017** (`1.77M` flows) and **CSE-CIC-IDS2018** (`4.14M` flows). **UNSW-NB15 is strictly excluded** from the enterprise models because its Argus/Zeek exporter lacks the required 78 CICFlowMeter feature vectors.
+> **Dataset Scope (2 Datasets)**:
+> Full-population 79-column models and Dueling DQN response agents are trained and evaluated strictly on **CIC-IDS2017** (`1.77M` flows) and **CSE-CIC-IDS2018** (`4.14M` flows). **UNSW-NB15 is strictly excluded** from the 79-column models because its Argus/Zeek exporter lacks the required 78 CICFlowMeter feature vectors.
 
 ### Why XGBoost Was Promoted Over Random Forest:
 - **Massive Reduction in False Alarms**: XGBoost reduces false alarms by **`58.0%` on CIC-IDS2017** (115 vs. 274 FP) and **`96.0%` on CSE-CIC-IDS2018** (150 vs. 3,752 FP), drastically cutting alert fatigue for Tier-1 analysts.
@@ -209,8 +209,8 @@ The Dueling DQN response agent was evaluated across **`698,211`** held-out flows
 | Evaluation Partition | Flow Population | L1 SOC Auto-Resolution | Attack Containment | Benign Clearance | False Quarantine Rate (FQR) | Normalized Policy Cost |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
 | **CIC-IDS2017 Held-Out Test** | $355,865$ | **$98.05\%$** | **$99.02\%$** | **$97.83\%$** | **$0.001\%$** | **$1.67$** (vs. $18.21$ baseline) |
-| **CIC-IDS2017 Enterprise Test (R78)** | $100,000$ | **$99.93\%$** | **$99.71\%$** | **$99.96\%$** | **$0.000\%$** | **$0.74$** (vs. $11.07$ baseline) |
-| **CSE-CIC-IDS2018 Enterprise Test (R78)** | $100,000$ | **$97.97\%$** | **$96.12\%$** | **$99.92\%$** | **$0.000\%$** | **$5.21$** (vs. $51.25$ baseline) |
+| **CIC-IDS2017 Full Test (R78)** | $100,000$ | **$99.93\%$** | **$99.71\%$** | **$99.96\%$** | **$0.000\%$** | **$0.74$** (vs. $11.07$ baseline) |
+| **CSE-CIC-IDS2018 Full Test (R78)** | $100,000$ | **$97.97\%$** | **$96.12\%$** | **$99.92\%$** | **$0.000\%$** | **$5.21$** (vs. $51.25$ baseline) |
 | **Policy Validation Split ($D_{\text{pol\_val}}$)** | $142,346$ | **$98.22\%$** | **$96.50\%$** | **$98.75\%$** | **$0.024\%$** | **$2.43$** (vs. $24.80$ baseline) |
 | **Total Evaluated Held-Out Flows** | **$698,211$** | **$98.54\%$ (Avg)** | **$97.84\%$ (Avg)** | **$99.12\%$ (Avg)** | **$< 0.007\%$** | **$> 10\times$ Cost Reduction** |
 
