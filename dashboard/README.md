@@ -14,11 +14,11 @@ The workbench is organized into two top-level operating modes with five core res
 Dedicated to held-out empirical benchmark evaluations, multi-model comparisons, runtime microbenchmarks, TreeSHAP attributions, autonomous response policies, and audited scientific limitations:
 
 #### 1. 📊 Section 1: Dataset Explorer & Evaluation
-- Evaluates held-out benchmark splits across four benchmark configurations:
-  - **CIC-IDS2017** (Flagship — 355,833 aligned test flows, R10 contract)
-  - **CSE-CIC-IDS2018** (Enterprise Cloud — 1,662,419 test flows, R10 contract)
-  - **UNSW-NB15** (Sensor Degraded — 24,496 test flows, R4 contract)
+- Evaluates held-out benchmark splits across benchmark configurations:
+  - **CIC-IDS2017** (Enterprise Champion — 355,833 aligned test flows, R78/R10 contract)
+  - **CSE-CIC-IDS2018** (Enterprise Cloud — 1,662,419 test flows, R78/R10 contract)
   - **CSE-CIC-IDS2018 Temporal Holdout** (1,631,630 test flows across chronological future days)
+  - **UNSW-NB15** (Auxiliary Phase 1 Reference — 24,496 test flows, R4 contract; strictly excluded from enterprise 79-column modeling)
 - Population slice toggle: Aligned Sequence Slice ($355,833$) vs Tabular Split ($355,865$), with the exact 32-flow boundary derivation documented ($8 \text{ capture files} \times (T-1) \text{ boundary flows for } T=5$).
 - High-level metric tiles: Accuracy, Precision, Recall, F1-Score, ROC-AUC, PR-AUC.
 - Held-out Confusion Matrix visualizer (TN, FP, FN, TP).

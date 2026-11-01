@@ -138,8 +138,8 @@ BENCHMARK_CONFIGS = {
     },
     "unswnb15": {
         "id": "unswnb15",
-        "name": "UNSW-NB15 (Auxiliary Schema Benchmark)",
-        "short_name": "UNSW-NB15",
+        "name": "UNSW-NB15 (Auxiliary Degraded Schema)",
+        "short_name": "UNSW-NB15 (Auxiliary)",
         "exp_dir": REPO_ROOT / "results" / "experiments" / "EXP-P1-UNSWNB15-R10-MULTI-001",
         "contract": "R4 (4 features)",
         "test_population": "24,504 test flows",
@@ -149,8 +149,8 @@ BENCHMARK_CONFIGS = {
         "f1_xgb": "0.8471",
         "accuracy_fusion": "86.83%",
         "f1_fusion": "0.8471",
-        "role": "Sensor schema degradation & cross-dataset transfer study (Argus flow exporter omitted TCP flags).",
-        "description": "Australian Cyber Security Centre benchmark evaluated under degraded 4-feature contract.",
+        "role": "Auxiliary schema degradation study (Argus omitted TCP flags; strictly excluded from enterprise 79-column models).",
+        "description": "Auxiliary Phase 1 reference benchmark evaluated under degraded 4-feature contract; excluded from enterprise modeling.",
     },
     "cse2018_temporal": {
         "id": "cse2018_temporal",

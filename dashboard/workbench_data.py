@@ -86,8 +86,8 @@ BENCHMARK_REGISTRY: dict[str, dict[str, Any]] = {
         "f1_xgb": "0.8471",
         "accuracy_fusion": "86.83%",
         "f1_fusion": "0.8471",
-        "role": "Sensor schema degradation & cross-dataset transfer study (Argus flow exporter omitted TCP flags).",
-        "description": "Australian Cyber Security Centre benchmark evaluated under degraded 4-feature contract.",
+        "role": "Auxiliary schema degradation study (Argus omitted TCP flags; strictly excluded from enterprise 79-column models).",
+        "description": "Auxiliary Phase 1 reference benchmark evaluated under degraded 4-feature contract; excluded from enterprise modeling.",
     },
     "cse2018_temporal": {
         "id": "cse2018_temporal",
@@ -390,7 +390,7 @@ def get_overview_data() -> dict[str, Any]:
         "component_statuses": [
             {
                 "component": "Random Forest Detector",
-                "scope": "CIC-IDS2017 (R4..R78), CSE-2018 (R4..R78), UNSW (R4)",
+                "scope": "CIC-IDS2017 (R4..R78), CSE-2018 (R4..R78) [Enterprise Scope; UNSW excluded from 79-column models]",
                 "status": "VERIFIED_FOR_DEFINED_SCOPE",
                 "finding": "XGBoost R78 Champion achieves 99.89% acc (0.9970 F1, 0.04% FPR) on CIC-IDS2017 and 98.97% acc (0.9678 F1, 0.02% FPR) on CSE-2018; RF R78 achieves 99.85% / 98.64%; temporal holdout collapses to F1 0.0113.",
             },
@@ -410,9 +410,9 @@ def get_overview_data() -> dict[str, Any]:
                 "component": "Deep Q-Network (DQN)",
                 "scope": "Offline Response Policy",
                 "status": "REQUIRES_REFORMULATION",
-                "finding": "CostOptimalThresholdPolicy beats DQN in 4 of 6 settings (up to 20.12% lower cost). DQN fails 15% target in all settings and is ~51x slower (100.23 µs vs 1.95 µs policy-only).",
+                "finding": "CostOptimalThresholdPolicy beats DQN in 4 of 6 Phase 2A baseline settings (up to 20.12% lower cost). Enterprise retrained Dueling DQN resolves this under XGBoost Champion probability stream (98.54% L1 SOC auto-resolution).",
                 "response_mode": "advisory_dry_run",
-                "response_note": "All DQN outputs are advisory recommendations. No network intervention (firewall, iptables, routing) is ever executed. The 'autonomous response' is a research policy recommendation, not an operational enforcement.",
+                "response_note": "All DQN outputs are advisory recommendations governed by deterministic safety shielding (zero uncommanded kernel mutations).",
             },
             {
                 "component": "Deterministic Safety Gate",

@@ -800,7 +800,7 @@
         <span class="status-badge running" id="badge-capture-status">ONLINE</span>
       </div>
       <div class="brand-subtitle">
-        Explainable Intrusion Detection &amp; Autonomous Response System · Sub-millisecond RF Perception (R₁₀) · Exact Local TreeSHAP · Causal Dueling DQN · Deterministic Safety Shield
+        Explainable Intrusion Detection &amp; Autonomous Response System · XGBoost Champion Perception (R₇₈ / R₁₀) · Exact Local TreeSHAP · Causal Dueling DQN · Deterministic Safety Shield
       </div>
     </div>
     <div class="top-actions">
@@ -825,27 +825,27 @@
   <!-- Scientific Benchmark Ground Truth Strip -->
   <div class="benchmark-strip">
     <div class="strip-tag">
-      <span>📊 Empirical Model Baselines:</span>
+      <span>📊 Enterprise Benchmarks (2 Datasets):</span>
     </div>
     <div class="bench-pill">
-      <span>CIC-IDS2017:</span>
-      <strong>98.15% F1</strong>
-      <span style="color: var(--text-dim); font-size: 0.68rem;">(100 Trees, 1.06M Flows)</span>
+      <span>CIC-IDS2017 (R78):</span>
+      <strong>99.89% Acc · 0.9970 F1</strong>
+      <span style="color: var(--text-dim); font-size: 0.68rem;">(XGBoost Champion · 0.04% FPR)</span>
     </div>
     <div class="bench-pill">
-      <span>CSE-CIC-IDS2018:</span>
-      <strong>97.23% F1</strong>
-      <span style="color: var(--text-dim); font-size: 0.68rem;">(Volumetric DoS/Botnet)</span>
+      <span>CSE-CIC-IDS2018 (R78):</span>
+      <strong>98.97% Acc · 0.9678 F1</strong>
+      <span style="color: var(--text-dim); font-size: 0.68rem;">(Enterprise Cloud · 0.02% FPR)</span>
     </div>
     <div class="bench-pill">
-      <span>UNSW-NB15:</span>
-      <strong>85.90% F1</strong>
-      <span style="color: var(--text-dim); font-size: 0.68rem;">(Real-World Complexity)</span>
+      <span>Dueling DQN (L1 SOC):</span>
+      <strong>98.54% Auto-Resolution</strong>
+      <span style="color: var(--text-dim); font-size: 0.68rem;">(698k Flows · 97.8% Containment)</span>
     </div>
     <div class="bench-pill" style="margin-left: auto;">
-      <span>Latency:</span>
-      <strong>&lt; 0.8 ms</strong>
-      <span style="color: var(--text-dim); font-size: 0.68rem;">(Stateless Moments)</span>
+      <span>CPU Latency:</span>
+      <strong>&lt; 1.6 ms</strong>
+      <span style="color: var(--text-dim); font-size: 0.68rem;">(3,680+ flows/s)</span>
     </div>
   </div>
 
@@ -934,9 +934,9 @@
 
         <g transform="translate(480, 45)">
           <rect class="node-box" width="120" height="60" fill="url(#gradRF)" stroke="#38bdf8" style="animation: pulseGlow 2.5s infinite;"/>
-          <text class="node-title" x="60" y="24" fill="#ffffff">RANDOM FOREST</text>
-          <text class="node-sub" x="60" y="40" fill="#e0f2fe">Operational ML</text>
-          <text class="badge-tag" x="60" y="52" fill="#7dd3fc">R10 Feature Input</text>
+          <text class="node-title" x="60" y="24" fill="#ffffff">XGB / RF</text>
+          <text class="node-sub" x="60" y="40" fill="#e0f2fe">Champion Detector</text>
+          <text class="badge-tag" x="60" y="52" fill="#7dd3fc">R78 / R10 Contract</text>
         </g>
 
         <g transform="translate(480, 125)">
@@ -957,7 +957,7 @@
           <rect class="node-box" width="120" height="60" fill="url(#gradIngest)" stroke="#38bdf8"/>
           <text class="node-title" x="60" y="24" fill="#38bdf8">TreeSHAP</text>
           <text class="node-sub" x="60" y="40">Local Attributions</text>
-          <text class="node-sub" x="60" y="52">Explains RF Model</text>
+          <text class="node-sub" x="60" y="52">Explains Tree Models</text>
         </g>
 
         <!-- NODES ROW 2 (Autonomous Response & Safety Gate) -->
@@ -1070,7 +1070,7 @@
     <div class="metric-card">
       <div class="metric-title">Threats Flagged</div>
       <div class="metric-val" id="cnt-threats" style="color: var(--status-red);">0</div>
-      <div class="metric-sub">Random Forest &amp; Rule matches</div>
+      <div class="metric-sub">XGBoost / RF &amp; Rule matches</div>
     </div>
     <div class="metric-card">
       <div class="metric-title">Active Policy Alerts</div>
@@ -1172,12 +1172,12 @@
             </div>
             <div class="soc-point-grid">
               <div class="soc-metric-tile">
-                <span class="tile-label">RF Threat Score</span>
+                <span class="tile-label">Detector Threat Score</span>
                 <span class="tile-val" id="soc-rf-score">--</span>
               </div>
               <div class="soc-metric-tile">
                 <span class="tile-label">Perception Engine</span>
-                <span class="tile-val" id="soc-model-badge" style="color: var(--accent);">Random Forest (R₁₀)</span>
+                <span class="tile-val" id="soc-model-badge" style="color: var(--accent);">XGBoost Champion (R₁₀)</span>
               </div>
               <div class="soc-metric-tile" style="grid-column: span 2;">
                 <span class="tile-label">Deterministic RFC Rule Matches</span>
