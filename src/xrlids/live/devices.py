@@ -357,6 +357,27 @@ class DeviceTracker:
 
         self._seed_known_devices()
 
+        self._discovery_stop = threading.Event()
+        self._discovery_thread = threading.Thread(
+            target=self._continuous_discovery_worker,
+            daemon=True,
+            name="RealtimeDeviceDiscoveryDaemon",
+        )
+        self._discovery_thread.start()
+
+    def _continuous_discovery_worker(self) -> None:
+        """Continuously refresh ARP neighbors and scan LAN in background for instant UI updates."""
+        while not self._discovery_stop.is_set():
+            try:
+                self.refresh_neighbours(force=True, probe=True)
+            except Exception:
+                pass
+            self._discovery_stop.wait(4.0)
+
+    def stop(self) -> None:
+        """Stop background discovery thread."""
+        self._discovery_stop.set()
+
     # ------------------------------------------------------------ construction
     @classmethod
     def from_system(cls, interface: str | None = None) -> "DeviceTracker":
@@ -497,11 +518,25 @@ class DeviceTracker:
         Awakens idle devices on the LAN so their replies update the kernel neighbour table in real-time.
         """
         bcast = self._network.broadcast_ip
+        local_ip = self._network.local_ip
+        prefix = ""
+        if local_ip and "." in local_ip:
+            prefix = local_ip.rsplit(".", 1)[0] + "."
+
         ips_to_probe: list[str] = []
         with self._lock:
             for d in self._devices.values():
                 if d.ip and not d.is_local:
                     ips_to_probe.append(d.ip)
+
+        # Proactively probe the active host range on the local subnet
+        # (gateway, lower IPs, and common DHCP pools 100-125)
+        # to awaken any connected phones, tablets, or other laptops
+        if prefix:
+            for i in [1, 2, 3, 4, 5, 10, 20, 50, 100, 101, 102, 103, 104, 105, 106, 107, 108, 110, 111, 112, 115, 120, 150, 200]:
+                cand = f"{prefix}{i}"
+                if cand != local_ip and cand not in ips_to_probe:
+                    ips_to_probe.append(cand)
 
         def _run_probe() -> None:
             # 1. Subnet broadcast ping
@@ -516,13 +551,13 @@ class DeviceTracker:
                 except Exception:
                     pass
 
-            # 2. Parallel unicast pings to wake up known neighbors (e.g. other laptops/phones)
+            # 2. Parallel unicast pings to wake up known & candidate neighbors
             def _ping_neighbor(target_ip: str) -> None:
                 try:
                     subprocess.run(
                         ["ping", "-c", "1", "-W", "1", target_ip],
                         capture_output=True,
-                        timeout=1.5,
+                        timeout=1.0,
                         check=False,
                     )
                 except Exception:
