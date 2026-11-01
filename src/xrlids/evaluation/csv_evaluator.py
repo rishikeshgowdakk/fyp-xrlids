@@ -344,14 +344,17 @@ def _load_benchmark_models(benchmark: str) -> dict[str, Any]:
         raise CSVValidationError(f"Frozen preprocessor artifact missing: {prep_path}")
     if not rf_path.exists():
         raise CSVValidationError(f"Frozen Random Forest artifact missing: {rf_path}")
-    if not lstm_path.exists():
-        raise CSVValidationError(f"Frozen LSTM artifact missing: {lstm_path}")
 
     preprocessor = joblib.load(prep_path)
     rf_model = joblib.load(rf_path)
-    lstm_detector = LSTMDetector.load(lstm_path)
-    if hasattr(lstm_detector, "model") and lstm_detector.model is not None:
-        lstm_detector.model.eval()
+    lstm_detector = None
+    if lstm_path and lstm_path.exists():
+        try:
+            lstm_detector = LSTMDetector.load(lstm_path)
+            if hasattr(lstm_detector, "model") and lstm_detector.model is not None:
+                lstm_detector.model.eval()
+        except Exception:
+            lstm_detector = None
 
     alpha = _get_fusion_alpha(benchmark)
 
@@ -769,7 +772,7 @@ def evaluate_csv_dataset(
     if resolved_boundary_col is not None:
         boundary_groups = df.loc[valid_mask, resolved_boundary_col].to_numpy()
 
-    if n_flows >= seq_len and hasattr(lstm, "model") and lstm.model is not None:
+    if n_flows >= seq_len:
         dummy_y = y_true_binary if y_true_binary is not None else np.zeros(n_flows, dtype=int)
         seq_set = build_sequences(
             features=X_scaled,
@@ -781,7 +784,11 @@ def evaluate_csv_dataset(
             groups=boundary_groups,
         )
         if len(seq_set) > 0:
-            lstm_aligned_raw = lstm.predict_proba(seq_set)
+            if hasattr(lstm, "model") and lstm.model is not None:
+                lstm_aligned_raw = lstm.predict_proba(seq_set)
+            else:
+                # If LSTM weights are absent/decommissioned, fallback to primary flow scores
+                lstm_aligned_raw = rf_scores[seq_set.origins + seq_len - 1]
             # Attribute sequence prediction to final flow in window (index origins + seq_len - 1)
             for seq_i, orig in enumerate(seq_set.origins):
                 target_idx = orig + seq_len - 1
@@ -1101,7 +1108,7 @@ def evaluate_csv_dataset(
         "provenance": {
             "preprocessor_sha256": _compute_sha256(bench_info["preprocessor"]),
             "rf_sha256": _compute_sha256(bench_info["model"]),
-            "lstm_sha256": _compute_sha256(bench_info["lstm"]),
+            "lstm_sha256": _compute_sha256(bench_info["lstm"]) if bench_info.get("lstm") and Path(bench_info["lstm"]).exists() else None,
             "evaluated_at": datetime.now(timezone.utc).isoformat(),
         },
         "display_flow_count": len(flows),

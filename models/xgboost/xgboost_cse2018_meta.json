@@ -22,6 +22,6 @@
     "fin_count",
     "syn_ack_ratio"
   ],
-  "n_train_rows": 123735,
+  "n_train_rows": 4987377,
   "model_file": "xgboost_cse2018.json"
 }

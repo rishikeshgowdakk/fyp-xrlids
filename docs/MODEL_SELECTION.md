@@ -24,8 +24,8 @@ Every reported metric corresponds to physical artifacts persisted under `results
 | **3. Best Multiclass Random Forest** | `MulticlassAttackClassifier` (RF, balanced) | CIC-IDS2017 / $R_{15}$ | Macro F1: **0.7939**, Rare Recall: **78.06%** | 37.72 ms | **OFFLINE CHAMPION** |
 | **4. Best Multiclass XGBoost** | `MulticlassAttackClassifier` (XGB, `mlogloss`) | CIC-IDS2017 / $R_{30}$ | Macro F1: **0.8010**, Accuracy: **99.46%** | **0.86 ms** (~44x faster) | **OFFLINE CHAMPION** |
 | **5. Best Binary DQN Policy** | Track B1 Dueling DQN ($\mathbf{s}_t \in \mathbb{R}^6$) | $D_{\text{pol}}$ Held-Out | Mean Cost: **4.7071**, Containment: **98.13%**, False Quarantine: **1.43%** | 0.28 ms | **LIVE-DEPLOYED POLICY CHAMPION** |
-| **6. Best Attack-Aware DQN Policy** | Track B2 Dueling DQN ($\mathbf{s}_t \in \mathbb{R}^8$) | $D_{\text{pol}}$ Held-Out | Mean Cost: **4.1415**, Containment: **99.85%**, Chattering: **0.0199** | 0.31 ms | **ENTERPRISE ADVANCED POLICY CHAMPION** |
-| **7. Best Complete System** | Pairing 4 (Attack-Aware XGB + Track B2 DQN + Safety Gate) | Enterprise High-Threat | Mean Cost: **4.1415**, Containment: **99.85%**, Availability: **97.68%** | 62.86 ms (E2E) | **OFFLINE COMPREHENSIVE CHAMPION** |
+| **6. Best Attack-Aware DQN Policy** | Track B2 Dueling DQN ($\mathbf{s}_t \in \mathbb{R}^8$) | $D_{\text{pol}}$ Held-Out | Mean Cost: **4.1415**, Containment: **99.85%**, Chattering: **0.0199** | 0.31 ms | **ADVANCED POLICY CHAMPION** |
+| **7. Best Complete System** | Pairing 4 (Attack-Aware XGB + Track B2 DQN + Safety Gate) | High-Threat Multi-Vector | Mean Cost: **4.1415**, Containment: **99.85%**, Availability: **97.68%** | 62.86 ms (E2E) | **OFFLINE COMPREHENSIVE CHAMPION** |
 | **8. Best Live-Deployable System** | Canonical Pipeline (R10 RF Champion + Track B1 DQN + TreeSHAP) | R10 Production Contract | F1: **0.9515**, Live Scapy Compatible: **YES**, Advisory: **TRUE** | 92.78 ms (E2E Deep Pipeline) | **CANONICAL LIVE PRODUCTION DEPLOYED** |
 
 ---
@@ -161,7 +161,7 @@ Every reported metric corresponds to physical artifacts persisted under `results
 
 ## 8. Category 7: Best Complete System
 
-- **Selected Architecture:** Enterprise Threat-Aware Closed-Loop Pipeline
+- **Selected Architecture:** Threat-Aware Closed-Loop Pipeline
 - **Detector:** XGBoost Rung $R_{20}$ Binary Detector (`xgboost_binary.json`)
 - **Attribution:** XGBoost Rung $R_{30}$ Multiclass Classifier (`multiclass_xgboost.joblib`)
 - **Response Policy:** Track B2 8D Attack-Aware DQN (`track_b2_attack_aware/best_model.pt`)

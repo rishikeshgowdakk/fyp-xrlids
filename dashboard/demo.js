@@ -13,6 +13,19 @@ document.addEventListener('DOMContentLoaded', () => {
   startPolling();
 });
 
+function toggleArch() {
+  const body = document.getElementById('arch-body');
+  const txt = document.getElementById('arch-toggle-text');
+  if (!body || !txt) return;
+  if (body.style.display === 'none') {
+    body.style.display = 'block';
+    txt.textContent = '▾ Collapse Architecture';
+  } else {
+    body.style.display = 'none';
+    txt.textContent = '▸ Expand Architecture';
+  }
+}
+
 function startPolling() {
   if (pollInterval) clearInterval(pollInterval);
   pollInterval = setInterval(pollDemoStatus, 750);
@@ -40,24 +53,15 @@ function renderUI(data) {
     badgeStatus.className = 'status-badge ' + (data.capture_status ? data.capture_status.toLowerCase() : 'stopped');
   }
 
-  const badgeMode = document.getElementById('badge-capture-mode');
+  const badgeMode = document.getElementById('badge-mode') || document.getElementById('badge-capture-mode');
   if (badgeMode) {
     badgeMode.textContent = data.mode || 'ISOLATED LAB';
   }
 
-  const badgeModel = document.getElementById('badge-model-status');
-  if (badgeModel) {
-    const isLoaded = (data.model_status === 'LOADED');
-    badgeModel.textContent = isLoaded ? 'MODEL LOADED' : 'MODEL ERROR';
-    badgeModel.style.color = isLoaded ? 'var(--status-green)' : 'var(--status-red)';
-    badgeModel.style.background = isLoaded ? 'var(--status-green-bg)' : 'var(--status-red-bg)';
-    badgeModel.style.borderColor = isLoaded ? 'var(--status-green-border)' : 'var(--status-red-border)';
-  }
-
   // Button disabled states
   const isRunning = (data.capture_status === 'RUNNING');
-  const btnStart = document.getElementById('btn-start-monitoring');
-  const btnStop = document.getElementById('btn-stop-monitoring');
+  const btnStart = document.getElementById('btn-start') || document.getElementById('btn-start-monitoring');
+  const btnStop = document.getElementById('btn-stop') || document.getElementById('btn-stop-monitoring');
   const btnLaunch = document.getElementById('btn-launch-sim');
   const btnStopSim = document.getElementById('btn-stop-sim');
 
@@ -87,18 +91,6 @@ function renderUI(data) {
 
   // 5. Response Panel & Firewall State
   if (data.response) {
-    const dqnEl = document.getElementById('resp-dqn-action');
-    const gateEl = document.getElementById('resp-gate-decision');
-    const enfEl = document.getElementById('resp-enforced-action');
-    const notEl = document.getElementById('resp-notice');
-
-    if (dqnEl) dqnEl.textContent = data.response.dqn_action || 'ALLOW';
-    if (gateEl) {
-      const isOverridden = Boolean(data.response.safety_override);
-      gateEl.textContent = isOverridden ? 'OVERRIDDEN' : 'APPROVED';
-      gateEl.style.color = isOverridden ? 'var(--status-amber)' : 'var(--status-green)';
-    }
-
     const isBlocked = Boolean(data.response.is_blocked || (data.firewall && data.firewall.is_attacker_blocked));
     const activeRules = (data.firewall && data.firewall.active_rules) || [];
     const activeRule = activeRules.find(r => r.source_ip === '10.200.1.2') || activeRules[0];
@@ -109,10 +101,6 @@ function renderUI(data) {
     const fwTtl = document.getElementById('fw-ttl');
 
     if (isBlocked && activeRule) {
-      if (enfEl) {
-        enfEl.textContent = 'BLOCKED (Firewall Rule Active)';
-        enfEl.style.color = 'var(--status-red)';
-      }
       if (fwBadge) {
         fwBadge.textContent = '🚨 ISOLATED / BLOCKED';
         fwBadge.className = 'badge badge-attack';
@@ -120,12 +108,7 @@ function renderUI(data) {
       if (fwDrops) fwDrops.textContent = (activeRule.packets_blocked || 0) + ' pkts';
       if (fwRuleId) fwRuleId.textContent = activeRule.rule_id || 'LAB-FW-BLOCK';
       if (fwTtl) fwTtl.textContent = (activeRule.remaining_seconds != null ? Math.round(activeRule.remaining_seconds) : 30) + 's';
-      if (notEl) notEl.textContent = `Firewall Invariant Enforced: Attacker IP ${activeRule.source_ip} is actively dropped at input filter.`;
     } else {
-      if (enfEl) {
-        enfEl.textContent = data.response.enforced_action || 'ALLOW (Permitted)';
-        enfEl.style.color = 'var(--status-green)';
-      }
       if (fwBadge) {
         fwBadge.textContent = '🟢 TRAFFIC PERMITTED';
         fwBadge.className = 'badge badge-benign';
@@ -133,7 +116,6 @@ function renderUI(data) {
       if (fwDrops) fwDrops.textContent = '0 pkts';
       if (fwRuleId) fwRuleId.textContent = 'None';
       if (fwTtl) fwTtl.textContent = '—';
-      if (notEl) notEl.textContent = 'Mode: ACTIVE LAB FIREWALL. Normal flows permitted; attack traffic isolated upon DQN recommendation.';
     }
   }
 
@@ -146,9 +128,9 @@ function renderUI(data) {
     const p95 = document.getElementById('lat-p95');
     const p99 = document.getElementById('lat-p99');
 
-    if (p50) p50.textContent = (data.latency.total_ms.p50 || 0).toFixed(1) + ' ms';
-    if (p95) p95.textContent = (data.latency.total_ms.p95 || 0).toFixed(1) + ' ms';
-    if (p99) p99.textContent = (data.latency.total_ms.p99 || 0).toFixed(1) + ' ms';
+    if (p50) p50.textContent = (data.latency.total_ms.p50 || 0).toFixed(2) + ' ms';
+    if (p95) p95.textContent = (data.latency.total_ms.p95 || 0).toFixed(2) + ' ms';
+    if (p99) p99.textContent = (data.latency.total_ms.p99 || 0).toFixed(2) + ' ms';
   }
 
   if (data.throughput) {
@@ -172,20 +154,20 @@ function renderTrafficTable(traffic) {
   if (!tbody) return;
 
   if (!traffic || traffic.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; color: var(--text-dim); padding: 24px;">No traffic captured. Click "Start Monitoring" and launch a simulation.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; color: var(--text-dim); padding: 20px;">Awaiting packet stream. Click "Start Monitoring" or launch a scenario.</td></tr>`;
     return;
   }
 
-  tbody.innerHTML = traffic.map(item => {
+  tbody.innerHTML = traffic.slice(0, 15).map(item => {
     const timeStr = item.timestamp ? item.timestamp.split('T')[1].split('.')[0] : '--';
     return `
       <tr>
-        <td>${escapeHtml(timeStr)}</td>
+        <td class="mono" style="font-size: 0.72rem; color: var(--text-dim);">${escapeHtml(timeStr)}</td>
         <td><strong>#${Number(item.flow_id || 0)}</strong></td>
         <td><span class="badge badge-none">${escapeHtml(item.protocol || 'TCP')}</span></td>
-        <td style="font-size: 0.73rem;">${escapeHtml(item.src_endpoint || '')} → ${escapeHtml(item.dst_endpoint || '')}</td>
-        <td>${Number(item.packet_count || 0)}</td>
-        <td>${Number(item.duration_ms || 0).toFixed(1)} ms</td>
+        <td class="mono" style="font-size: 0.72rem;">${escapeHtml(item.src_endpoint || '')} → ${escapeHtml(item.dst_endpoint || '')}</td>
+        <td class="mono">${Number(item.packet_count || 0)}</td>
+        <td class="mono">${Number(item.duration_ms || 0).toFixed(1)} ms</td>
       </tr>
     `;
   }).join('');
@@ -197,30 +179,49 @@ function renderDetectionTable(detections) {
   if (!tbody) return;
 
   if (!detections || detections.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="7" style="text-align: center; color: var(--text-dim); padding: 24px;">Awaiting completed flow detections...</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="7" style="text-align: center; color: var(--text-dim); padding: 24px;">Awaiting completed flow evaluations...</td></tr>`;
     return;
   }
 
-  tbody.innerHTML = detections.map(d => {
+  tbody.innerHTML = detections.slice(0, 20).map(d => {
     const isAttack = (d.result === 'ATTACK');
     const resBadge = isAttack ? '<span class="badge badge-attack">ATTACK</span>' : '<span class="badge badge-benign">BENIGN</span>';
 
     let srcBadge = '<span class="badge badge-none">NONE</span>';
     if (d.detection_source === 'RULE') srcBadge = '<span class="badge badge-rule">RULE</span>';
     else if (d.detection_source === 'HYBRID') srcBadge = '<span class="badge badge-hybrid">HYBRID</span>';
-    else if (d.detection_source && d.detection_source.includes('RF')) srcBadge = '<span class="badge badge-rf">' + escapeHtml(d.detection_source) + '</span>';
+    else if (d.detection_source && d.detection_source.includes('RF')) srcBadge = '<span class="badge badge-rf">RF</span>';
 
     const rulesStr = (d.rule_matches && d.rule_matches.length > 0) ? d.rule_matches.join(', ') : 'None';
     const isSelected = (selectedFlowId === d.flow_id);
+
+    // DQN Proposed Action badge
+    const dqnAction = d.dqn_action || 'ALLOW';
+    let dqnClass = 'badge-benign';
+    if (dqnAction === 'ISOLATE') dqnClass = 'badge-attack';
+    else if (dqnAction === 'RATE_LIMIT' || dqnAction === 'ALERT') dqnClass = 'badge-amber';
+    const dqnBadge = `<span class="badge ${dqnClass}">${escapeHtml(dqnAction)}</span>`;
+
+    // Safety Gate status badge
+    let gateStatus = d.enforced_action || 'ALLOW';
+    let gateClass = 'badge-benign';
+    if (d.safety_override) {
+      gateClass = 'badge-amber';
+      gateStatus = 'OVERRIDDEN';
+    } else if (gateStatus === 'ISOLATE' || gateStatus.includes('BLOCK')) {
+      gateClass = 'badge-attack';
+      gateStatus = 'ISOLATED';
+    }
+    const gateBadge = `<span class="badge ${gateClass}">${escapeHtml(gateStatus)}</span>`;
 
     return `
       <tr class="clickable ${isSelected ? 'selected' : ''}" onclick="selectFlow(${Number(d.flow_id)})">
         <td><strong>#${Number(d.flow_id)}</strong></td>
         <td>${resBadge}</td>
         <td>${srcBadge}</td>
-        <td><strong>${(Number(d.attack_score || 0) * 100).toFixed(1)}%</strong></td>
-        <td>${d.rf_score !== null && d.rf_score !== undefined ? (Number(d.rf_score) * 100).toFixed(1) + '%' : '--'}</td>
-        <td>${d.fusion_score !== null && d.fusion_score !== undefined ? (Number(d.fusion_score) * 100).toFixed(1) + '%' : (d.lstm_score !== null && d.lstm_score !== undefined ? (Number(d.lstm_score) * 100).toFixed(1) + '%' : '--')}</td>
+        <td class="mono"><strong>${(Number(d.attack_score || 0) * 100).toFixed(1)}%</strong></td>
+        <td>${dqnBadge}</td>
+        <td>${gateBadge}</td>
         <td style="font-size: 0.72rem; color: var(--text-muted);">${escapeHtml(rulesStr)}</td>
       </tr>
     `;
@@ -232,7 +233,7 @@ function renderTimeline(events) {
   if (!container) return;
 
   if (!events || events.length === 0) {
-    container.innerHTML = `<div style="text-align: center; color: var(--text-dim); padding: 16px;">No events recorded. Start monitoring to begin event logging.</div>`;
+    container.innerHTML = `<div style="text-align: center; color: var(--text-dim); padding: 14px;">No events recorded. Start monitoring to begin event logging.</div>`;
     return;
   }
 
@@ -253,54 +254,114 @@ function renderTimeline(events) {
   }).join('');
 }
 
-// Select a flow and fetch exact TreeSHAP attribution
+// Select a flow and populate the SOC Incident Decision Card
 async function selectFlow(flowId) {
   selectedFlowId = Number(flowId);
-  const flowLabel = document.getElementById('shap-flow-id');
-  if (flowLabel) flowLabel.textContent = '#' + selectedFlowId;
+  const targetFlow = cachedDetections.find(d => Number(d.flow_id) === selectedFlowId);
+
+  // Update header badges
+  const flowBadge = document.getElementById('card-flow-badge');
+  if (flowBadge) flowBadge.textContent = 'FLOW #' + selectedFlowId;
+
+  const endpEl = document.getElementById('card-endpoints-subtitle');
+  if (endpEl && targetFlow) {
+    endpEl.textContent = `${targetFlow.src_endpoint || '10.200.1.2'} → ${targetFlow.dst_endpoint || '10.200.1.3'}`;
+  }
+
+  const cardVerdict = document.getElementById('card-verdict-pill');
+  if (cardVerdict && targetFlow) {
+    const isAttack = (targetFlow.result === 'ATTACK');
+    cardVerdict.innerHTML = isAttack
+      ? '<span class="badge badge-attack" style="font-size: 0.74rem; padding: 2px 8px;">🚨 ATTACK VERDICT</span>'
+      : '<span class="badge badge-benign" style="font-size: 0.74rem; padding: 2px 8px;">🟢 BENIGN FLOW</span>';
+  }
+
+  // Point 1: Detection Verdict
+  const rfScoreEl = document.getElementById('soc-rf-score');
+  if (rfScoreEl && targetFlow) {
+    const pct = (Number(targetFlow.attack_score || targetFlow.rf_score || 0) * 100).toFixed(1);
+    rfScoreEl.textContent = pct + '%';
+    rfScoreEl.style.color = Number(pct) >= 50 ? 'var(--status-red)' : 'var(--status-green)';
+  }
+
+  const ruleMatchesEl = document.getElementById('soc-rule-matches');
+  if (ruleMatchesEl && targetFlow) {
+    const rMatches = (targetFlow.rule_matches && targetFlow.rule_matches.length > 0)
+      ? targetFlow.rule_matches.join(', ')
+      : 'None (Clean RFC Compliance)';
+    ruleMatchesEl.textContent = rMatches;
+  }
+
+  // Point 3: DQN Proposed Action
+  const dqnActionEl = document.getElementById('resp-dqn-action');
+  if (dqnActionEl && targetFlow) {
+    dqnActionEl.textContent = targetFlow.dqn_action || 'ALLOW';
+    dqnActionEl.style.color = (targetFlow.dqn_action === 'ISOLATE') ? 'var(--status-red)' : ((targetFlow.dqn_action === 'RATE_LIMIT' || targetFlow.dqn_action === 'ALERT') ? 'var(--status-amber)' : 'var(--accent)');
+  }
+
+  const causalEl = document.getElementById('soc-causal-state');
+  if (causalEl && targetFlow) {
+    const st = Number(targetFlow.attack_score || 0).toFixed(2);
+    causalEl.textContent = `[Sₜ=${st}, ΔSₜ=0.00, N=1, a=ALLOW, c=1.0, v=0]`;
+  }
+
+  // Point 4: Safety Gate
+  const enfEl = document.getElementById('resp-enforced-action');
+  if (enfEl && targetFlow) {
+    enfEl.textContent = targetFlow.enforced_action || 'ALLOW (Permitted)';
+    enfEl.style.color = (targetFlow.enforced_action === 'ISOLATE' || (targetFlow.enforced_action && targetFlow.enforced_action.includes('BLOCK'))) ? 'var(--status-red)' : 'var(--status-green)';
+  }
+
+  const gwStatusEl = document.getElementById('inv-gw-status');
+  if (gwStatusEl && targetFlow) {
+    if (targetFlow.safety_override) {
+      gwStatusEl.textContent = 'TRIPPED: Critical Gateway Protected';
+      gwStatusEl.style.color = 'var(--status-amber)';
+    } else {
+      gwStatusEl.textContent = 'PASS (Target is Standard Host)';
+      gwStatusEl.style.color = 'var(--status-green)';
+    }
+  }
 
   // Re-render table selection highlight
   renderDetectionTable(cachedDetections);
 
-  // Check cache
+  // TreeSHAP Waterfall Fetch
+  const container = document.getElementById('shap-bars-container');
+  if (container) {
+    container.innerHTML = `<div style="text-align: center; color: var(--text-dim); padding: 18px 8px; font-size: 0.74rem;">Computing exact TreeSHAP attribution for Flow #${selectedFlowId}...</div>`;
+  }
+
   if (explanationCache.has(selectedFlowId)) {
     renderShapExplanation(explanationCache.get(selectedFlowId));
     return;
   }
 
-  const container = document.getElementById('shap-bars-container');
-  if (container) {
-    container.innerHTML = `<div style="text-align: center; color: var(--text-dim); padding: 24px 8px;">Computing TreeSHAP local attribution for Flow #${selectedFlowId}...</div>`;
-  }
-
   try {
-    // Call server /api/csv/explain
-    const res = await fetch('/api/csv/explain', {
+    // Try authoritative CSV / live flow explanation endpoint first
+    const resCsv = await fetch('/api/csv/explain', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ flow_id: selectedFlowId, benchmark: 'cicids2017' })
     });
-
-    if (!res.ok) {
-      // Fallback to /api/demo/explain
-      const resDemo = await fetch('/api/demo/explain?flow_id=' + selectedFlowId);
-      if (resDemo.ok) {
-        const demoData = await resDemo.json();
-        if (demoData.status === 'ok') {
-          explanationCache.set(selectedFlowId, demoData);
-          renderShapExplanation(demoData);
-          return;
-        }
-      }
-      showShapUnavailable();
+    if (resCsv.ok) {
+      const data = await resCsv.json();
+      explanationCache.set(selectedFlowId, data);
+      renderShapExplanation(data);
       return;
     }
 
-    const data = await res.json();
-    explanationCache.set(selectedFlowId, data);
-    renderShapExplanation(data);
+    const res = await fetch('/api/demo/explain?flow_id=' + selectedFlowId);
+    if (res.ok) {
+      const demoData = await res.json();
+      if (demoData.status === 'ok') {
+        explanationCache.set(selectedFlowId, demoData);
+        renderShapExplanation(demoData);
+        return;
+      }
+    }
+    showShapUnavailable();
   } catch (err) {
-    console.debug('TreeSHAP fetch error:', err);
     showShapUnavailable();
   }
 }
@@ -308,7 +369,7 @@ async function selectFlow(flowId) {
 function showShapUnavailable() {
   const container = document.getElementById('shap-bars-container');
   if (container) {
-    container.innerHTML = `<div style="text-align: center; color: var(--status-amber); padding: 24px 8px; font-weight: 600;">TreeSHAP explanation unavailable for this flow.</div>`;
+    container.innerHTML = `<div style="text-align: center; color: var(--status-amber); padding: 18px 8px; font-size: 0.74rem; font-weight: 600;">TreeSHAP explanation unavailable for this flow.</div>`;
   }
 }
 
@@ -334,7 +395,7 @@ function renderShapExplanation(data) {
     if (a > maxAttr) maxAttr = a;
   });
 
-  const barsHtml = feats.slice(0, 7).map(f => {
+  const barsHtml = feats.slice(0, 6).map(f => {
     const attr = Number(f.shap_attribution !== undefined ? f.shap_attribution : (f.attribution || 0));
     const val = (f.value !== undefined) ? Number(f.value) : 0;
     const isPos = (attr >= 0);
@@ -363,12 +424,30 @@ function renderShapExplanation(data) {
 }
 
 // ---------------------------------------------------- User Actions
-async function startMonitoring() {
+async function switchMode() {
+  const sel = document.getElementById('select-mode');
+  if (!sel) return;
+  const mode = sel.value;
   try {
     const res = await fetch('/api/demo/start', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ mode: 'isolated_lab', benchmark: 'cicids2017' })
+      body: JSON.stringify({ mode: mode, benchmark: 'cicids2017' })
+    });
+    pollDemoStatus();
+  } catch (err) {
+    console.error('Mode switch failed:', err);
+  }
+}
+
+async function startMonitoring() {
+  try {
+    const sel = document.getElementById('select-mode');
+    const mode = sel ? sel.value : 'isolated_lab';
+    const res = await fetch('/api/demo/start', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode: mode, benchmark: 'cicids2017' })
     });
     const data = await res.json();
     if (data.error) {
@@ -402,7 +481,7 @@ async function resetSession() {
 
 async function launchSimulation() {
   const sel = document.getElementById('select-scenario');
-  const scId = sel ? sel.value : 'scenario_a_benign';
+  const scId = sel ? sel.value : 'scenario_c_syn_burst';
 
   try {
     const res = await fetch('/api/demo/simulate', {
@@ -440,9 +519,30 @@ function startTwoMinuteScenario() {
   });
 }
 
+async function refreshNetworkDevices() {
+  const btn = document.getElementById('btn-refresh-devices');
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = '⏳ Scanning...';
+  }
+  try {
+    const res = await fetch('/api/live/devices/refresh', { method: 'POST' });
+    const data = await res.json();
+    renderDemoDevices(data);
+  } catch (err) {
+    console.error('Failed to refresh network devices:', err);
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = '🔄 Refresh';
+    }
+  }
+}
+
 function renderDemoDevices(data) {
   const tbody = document.getElementById('tbody-demo-devices');
   const networkEl = document.getElementById('demo-device-network');
+  const badgeEl = document.getElementById('demo-device-count-badge');
   if (!tbody || !networkEl) return;
 
   const network = data.network || {};
@@ -455,8 +555,13 @@ function renderDemoDevices(data) {
   networkEl.textContent = parts.join(" · ") || "Passive WiFi Discovery (wlo1)";
 
   const devices = data.devices || [];
+  const seenCount = devices.filter(d => d.live_seen || d.state === 'reachable' || d.state === 'delay').length;
+  if (badgeEl) {
+    badgeEl.textContent = `${devices.length} Devices (${seenCount} Active)`;
+  }
+
   if (devices.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="7" style="text-align: center; color: var(--text-dim); padding: 16px;">Scanning interface for ARP/DHCP/mDNS traffic...</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="7" style="text-align: center; color: var(--text-dim); padding: 16px;">Scanning interface for active devices...</td></tr>`;
     return;
   }
 
@@ -465,7 +570,17 @@ function renderDemoDevices(data) {
     if (d.is_local) badges.push('<span class="badge badge-rf">THIS PC</span>');
     if (d.is_gateway) badges.push('<span class="badge badge-rule">GATEWAY ROUTER</span>');
     const label = d.hostname || d.label || (d.is_gateway ? "Gateway Router" : "Local Device");
-    const ageStr = d.live_seen ? (d.age_s < 5 ? 'now' : Math.round(d.age_s) + 's ago') : 'cached';
+
+    const isActive = d.live_seen || d.state === 'reachable' || d.state === 'delay';
+    let ageStr = '';
+    if (isActive) {
+      const timeStr = d.age_s < 5 ? 'now' : Math.round(d.age_s) + 's ago';
+      ageStr = `<span style="color:#10b981;font-weight:600;">● Active</span> (${timeStr})`;
+    } else {
+      const timeStr = d.age_s != null && d.age_s < 3600 ? Math.round(d.age_s) + 's ago' : 'cached';
+      ageStr = `<span style="color:var(--text-dim);">○ Cached</span> (${timeStr})`;
+    }
+
     return `
       <tr>
         <td><strong>${escapeHtml(label)}</strong><br>${badges.join(' ')}</td>

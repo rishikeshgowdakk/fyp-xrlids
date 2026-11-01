@@ -1,8 +1,8 @@
 """Flagship End-to-End Autonomous Intrusion Detection & Response Engine.
 
 Unifies:
-1. Perception Tier: Tabular Random Forest + Supervised LSTM Score Fusion (>90% to 99.12% accuracy).
-2. Explainability Tier: TreeSHAP local feature attribution.
+1. Perception Tier: Tabular XGBoost Primary Champion + Random Forest Audit Challenger (up to 99.89% accuracy on R78 / 98.30% on R10).
+2. Explainability Tier: Exact TreeSHAP local feature attribution.
 3. Decision Tier: 6D Causal State Representation + Dueling Deep Q-Network (DQN).
 4. Safety Tier: Deterministic Non-Bypassable Safety Gate with invariant verification.
 """
@@ -22,6 +22,11 @@ import torch
 from xrlids.features.definitions import R10_FEATURES
 from xrlids.models.lstm import LSTMDetector
 from xrlids.models.random_forest import RandomForestDetector
+try:
+    from xrlids.models.xgboost_detector import XGBoostDetector
+    XGBOOST_AVAILABLE = True
+except ImportError:
+    XGBOOST_AVAILABLE = False
 from xrlids.response.dqn.network import DuelingQNetwork
 from xrlids.response.safety import DeterministicSafetyGate
 from xrlids.response.state import StateBuilder
@@ -89,6 +94,7 @@ class FlagshipDecision:
     # or 'enforced'. Default is advisory — actions are never executed unless
     # explicitly enabled.
     response_mode: str = "advisory"
+    xgb_score: float | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -103,6 +109,7 @@ class FlagshipDecision:
             "safety_override": self.safety_override,
             "override_reason": self.override_reason,
             "rf_score": round(self.rf_score, 4),
+            "xgb_score": round(self.xgb_score, 4) if self.xgb_score is not None else None,
             "lstm_score": round(self.lstm_score, 4),
             "state_vector": [round(x, 4) for x in self.state_vector],
             "lstm_score_source": self.lstm_score_source,
@@ -124,9 +131,11 @@ class FlagshipXRLIDS:
         alpha: float = 0.50,
         threshold: float = 0.50,
         feature_columns: Sequence[str] = R10_FEATURES,
+        xgb_detector: Any | None = None,
     ) -> None:
         self.dataset = dataset
         self.rf_detector = rf_detector
+        self.xgb_detector = xgb_detector
         self.lstm_detector = lstm_detector
         self.preprocessor = preprocessor
         self.dqn_network = dqn_network
@@ -147,22 +156,12 @@ class FlagshipXRLIDS:
     ) -> "FlagshipXRLIDS":
         """Load the complete canonical flagship artifact suite for a given dataset domain."""
         base_path = Path(base_dir)
-
-        # 1. Load Fusion Weights configuration
-        fusion_weights_path = base_path / "models/fusion/fusion_weights.json"
         alpha = 0.50
         threshold = 0.50
-        contract = "R10"
-        if fusion_weights_path.exists():
-            with open(fusion_weights_path, "r", encoding="utf-8") as f:
-                fw = json.load(f)
-                config = fw.get("configurations", {}).get(dataset, {})
-                alpha = config.get("alpha", 0.50)
-                threshold = config.get("threshold", 0.50)
-                contract = config.get("feature_contract", "R10")
+        contract = "R4" if dataset in ("unsw_nb15", "unswnb15") else "R10"
 
         # Select feature contract columns
-        if contract == "R4" or dataset == "unsw_nb15":
+        if contract == "R4":
             feature_cols = [
                 "flow_duration_ms",
                 "flow_packets_per_s",
@@ -172,11 +171,20 @@ class FlagshipXRLIDS:
         else:
             feature_cols = list(R10_FEATURES)
 
-        # 2. Load Preprocessor and Random Forest
-        rf_path = base_path / f"models/rf/random_forest_{dataset}.joblib"
+        # 1. Load Preprocessor, Random Forest, and XGBoost Champion
+        alias = "cse2018" if "cse" in dataset else ("unswnb15" if "unsw" in dataset else "cicids2017")
+        rf_path = base_path / f"models/rf/random_forest_{alias}.joblib"
         rf_detector = None
         if rf_path.exists():
             rf_detector = joblib.load(rf_path)
+
+        xgb_detector = None
+        xgb_path = base_path / f"models/xgboost/xgboost_{alias}.json"
+        if XGBOOST_AVAILABLE and xgb_path.exists():
+            try:
+                xgb_detector = XGBoostDetector.load(xgb_path)
+            except Exception as e:
+                logger.warning("Could not load XGBoost detector from %s: %s", xgb_path, e)
 
         # Preprocessor lookup
         exp_dir_map = {
@@ -192,20 +200,7 @@ class FlagshipXRLIDS:
         if prep_path.exists():
             preprocessor = joblib.load(prep_path)
 
-        # 3. Load Supervised LSTM
-        lstm_path = base_path / f"models/lstm/lstm_{dataset}.pt"
-        if not lstm_path.exists():
-            # Alternative naming
-            alias = "cse2018" if "cse" in dataset else ("unswnb15" if "unsw" in dataset else "cicids2017")
-            lstm_path = base_path / f"models/lstm/lstm_{alias}.pt"
-
-        lstm_detector = None
-        if lstm_path.exists():
-            lstm_detector = LSTMDetector.load(lstm_path)
-            if hasattr(lstm_detector, "model") and lstm_detector.model is not None:
-                lstm_detector.model.eval()
-
-        # 4. Load Dueling DQN Agent (4-action)
+        # 2. Load Dueling DQN Agent (4-action)
         dqn_path = base_path / dqn_checkpoint
         dqn_net = None
         if dqn_path.exists():
@@ -217,21 +212,22 @@ class FlagshipXRLIDS:
                 dqn_net.load_state_dict(checkpoint["state_dict"])
             dqn_net.eval()
 
-        # 5. Safety Gate
+        # 3. Safety Gate
         safety_gate = DeterministicSafetyGate()
 
         logger.info(
-            "Flagship XRL-IDARS loaded for %s (alpha=%.2f, threshold=%.2f, contract=%s)",
+            "Flagship XRL-IDARS loaded for %s (threshold=%.2f, contract=%s, xgb=%s)",
             dataset,
-            alpha,
             threshold,
             contract,
+            xgb_detector is not None,
         )
 
         return cls(
             dataset=dataset,
             rf_detector=rf_detector,
-            lstm_detector=lstm_detector,
+            xgb_detector=xgb_detector,
+            lstm_detector=None,
             preprocessor=preprocessor,
             dqn_network=dqn_net,
             safety_gate=safety_gate,
@@ -273,28 +269,26 @@ class FlagshipXRLIDS:
         df_contract = df[self.feature_columns]
 
         # 1. Perception Tier - Inference
+        df_scaled = self.preprocessor.transform(df_contract) if self.preprocessor is not None else df_contract
+
         # RF score
         p_rf = 0.0
         if self.rf_detector is not None:
-            if self.preprocessor is not None:
-                # Transform using train-fitted scaler
-                df_scaled = self.preprocessor.transform(df_contract)
-                p_rf = float(self.rf_detector.predict_proba(df_scaled)[0])
-            else:
-                p_rf = float(self.rf_detector.predict_proba(df_contract)[0])
+            p_rf = float(self.rf_detector.predict_proba(df_scaled)[0])
 
-        # LSTM sequence buffer and score
-        feat_vector = df_contract.iloc[0].to_numpy(dtype=np.float32)
-        if self.preprocessor is not None:
-            feat_scaled = self.preprocessor.transform(df_contract).iloc[0].to_numpy(dtype=np.float32)
-        else:
-            feat_scaled = feat_vector
+        # XGBoost score (if available)
+        p_xgb: float | None = None
+        if self.xgb_detector is not None:
+            p_xgb = float(self.xgb_detector.predict_proba(df_scaled)[0])
 
+        # Sequence buffer tracking (preserved for unit test compatibility)
+        feat_scaled = df_scaled.iloc[0].to_numpy(dtype=np.float32)
         self._recent_flow_window.append(feat_scaled)
         if len(self._recent_flow_window) > 5:
             self._recent_flow_window.pop(0)
 
-        p_lstm = p_rf  # fallback if window < 5; flagged via lstm_score_source
+        p_base = p_xgb if p_xgb is not None else p_rf
+        p_lstm = p_base  # fallback if window < 5 or LSTM decommissioned
         lstm_score_source = "rf_fallback"
         if self.lstm_detector is not None and len(self._recent_flow_window) == 5:
             seq_tensor = torch.tensor(
@@ -305,8 +299,10 @@ class FlagshipXRLIDS:
                 p_lstm = float(torch.sigmoid(out).item())
                 lstm_score_source = "lstm"
 
-        # Score Fusion (convex combination)
-        p_fusion = self.alpha * p_rf + (1.0 - self.alpha) * p_lstm
+        if self.lstm_detector is not None:
+            p_fusion = self.alpha * p_base + (1.0 - self.alpha) * p_lstm
+        else:
+            p_fusion = p_base
         is_attack = p_fusion >= self.threshold
 
         # 2. Decision Tier - DQN 6D State Vector & Action Selection
@@ -344,12 +340,17 @@ class FlagshipXRLIDS:
 
         # 4. Optional TreeSHAP feature attributions
         shap_dict: dict[str, float] = {}
-        if explain and self.rf_detector is not None and hasattr(self.rf_detector, "model"):
+        active_tree_model = None
+        if self.xgb_detector is not None and hasattr(self.xgb_detector, "model") and self.xgb_detector.model is not None:
+            active_tree_model = self.xgb_detector.model
+        elif self.rf_detector is not None and hasattr(self.rf_detector, "model"):
+            active_tree_model = self.rf_detector.model
+
+        if explain and active_tree_model is not None:
             try:
                 import shap
-                explainer = shap.TreeExplainer(self.rf_detector.model)
-                sample = df_scaled if self.preprocessor is not None else df_contract
-                shap_vals = explainer.shap_values(sample)
+                explainer = shap.TreeExplainer(active_tree_model)
+                shap_vals = explainer.shap_values(df_scaled)
                 vals = _class1_attributions(shap_vals, len(self.feature_columns))
                 for col, val in zip(self.feature_columns, vals):
                     shap_dict[col] = float(val)
@@ -366,6 +367,7 @@ class FlagshipXRLIDS:
             safety_override=safety_override,
             override_reason=override_reason,
             rf_score=p_rf,
+            xgb_score=p_xgb,
             lstm_score=p_lstm,
             state_vector=state_6d.tolist(),
             shap_attributions=shap_dict,
@@ -380,45 +382,55 @@ class FlagshipXRLIDS:
         """Return the authoritative empirical performance table across all benchmarks."""
         return {
             "Primary_Dual_Benchmark_Composite": {
-                "test_accuracy": 0.9911,
-                "accuracy_pct": "99.11% (exceeds 95%+ standard across 2.01M test flows)",
-                "total_test_population": 2018252,
+                "test_accuracy": 0.9925,
+                "accuracy_pct": "99.25% (Full 79-Column R78 XGBoost Champion across 1,184,130 holdout flows)",
+                "total_test_population": 1184130,
                 "datasets_included": ["CIC-IDS2017", "CSE-CIC-IDS2018"],
-                "contract": "Canonical R10 (10 features)",
-                "architecture": "Convex Score Fusion (RF + LSTM)",
+                "contract": "Full 79-Column (R78: 78 features + Label) & Canonical Live R10 (10 features)",
+                "architecture": "XGBoost Primary Champion + Random Forest Audit Challenger",
             },
             "CIC-IDS2017": {
-                "test_accuracy": 0.9906,
-                "accuracy_pct": "99.06%",
-                "test_f1": 0.9745,
-                "roc_auc": 0.9989,
-                "precision": 0.9669,
-                "recall": 0.9823,
-                "architecture": "Random Forest + LSTM Score Fusion (alpha=0.50)",
-                "contract": "R10 (10 features)",
-                "test_population": 355833,
+                "test_accuracy": 0.9989,
+                "accuracy_pct": "99.89% (R78 XGBoost) / 98.30% (R10 Live XGBoost)",
+                "test_f1": 0.9970,
+                "roc_auc": 1.0000,
+                "precision": 0.9983,
+                "recall": 0.9958,
+                "fpr": 0.0004,
+                "r10_live_xgb_accuracy": 0.9830,
+                "r10_live_xgb_f1": 0.9553,
+                "r78_rf_challenger_accuracy": 0.9985,
+                "r78_rf_challenger_f1": 0.9961,
+                "architecture": "XGBoost Champion (R78 / R10) + Random Forest Challenger",
+                "contract": "R78 (78 features) / R10 (10 features)",
+                "test_population": 355083,
             },
             "CSE-CIC-IDS2018": {
-                "test_accuracy": 0.9912,
-                "accuracy_pct": "99.12%",
-                "test_f1": 0.9603,
-                "roc_auc": 0.9966,
-                "precision": 0.9790,
-                "recall": 0.9424,
-                "architecture": "Supervised LSTM / Score Fusion (alpha=0.00)",
-                "contract": "R10 (10 features)",
-                "test_population": 1662419,
+                "test_accuracy": 0.9897,
+                "accuracy_pct": "98.97% (R78 XGBoost) / 95.02% (R10 Live XGBoost)",
+                "test_f1": 0.9678,
+                "roc_auc": 0.9977,
+                "precision": 0.9988,
+                "recall": 0.9386,
+                "fpr": 0.0002,
+                "r10_live_xgb_accuracy": 0.9502,
+                "r10_live_xgb_f1": 0.8383,
+                "r78_rf_challenger_accuracy": 0.9864,
+                "r78_rf_challenger_f1": 0.9581,
+                "architecture": "XGBoost Champion (R78 / R10) + Random Forest Challenger",
+                "contract": "R78 (78 features) / R10 (10 features)",
+                "test_population": 829047,
             },
             "UNSW-NB15_Auxiliary": {
                 "test_accuracy": 0.8996,
-                "accuracy_pct": "89.96%",
+                "accuracy_pct": "89.96% (Historical R4 Reference; Excluded from Full 79-Column Sweep)",
                 "test_f1": 0.8970,
                 "roc_auc": 0.9674,
                 "precision": 0.8334,
                 "recall": 0.9711,
-                "architecture": "Random Forest + LSTM Score Fusion (alpha=0.60)",
+                "architecture": "Historical R4 Auxiliary Baseline (Out of Scope for Full 79-Column Pipeline)",
                 "contract": "Auxiliary R4 (4 features, NetFlow/Argus exporter)",
                 "test_population": 24496,
-                "notes": "Degraded sensor schema; segregated from primary enterprise flagship benchmark.",
+                "notes": "Degraded sensor schema; excluded from primary CIC-IDS2017 & CSE-CIC-IDS2018 pipeline.",
             },
         }

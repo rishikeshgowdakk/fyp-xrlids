@@ -1,7 +1,73 @@
 schema_version: 1.0.0
 registry_name: XRLIDS Model Artifact Registry
-canonical_models_count: 9
+canonical_models_count: 12
 artifacts:
+- model_id: xgboost_cicids2017_r78.json
+  model_type: xgboost
+  source_path: results/feature_sweep/cicids2017/r78/binary_xgb/xgboost_binary.json
+  canonical_path: models/xgboost/xgboost_cicids2017_r78.json
+  dataset: cicids2017
+  feature_contract: R78
+  test_f1: 0.997
+  test_accuracy: 0.9989
+  status: REGISTERED
+  sha256: 8c4544472715b17b92f91eff6d333b3171b193d4dce59138f0bb9d3aabe7a1d2
+  size_bytes: 429555
+- model_id: xgboost_cse_cic_ids2018_r78.json
+  model_type: xgboost
+  source_path: results/feature_sweep/cse_cic_ids2018/r78/binary_xgb/xgboost_binary.json
+  canonical_path: models/xgboost/xgboost_cse_cic_ids2018_r78.json
+  dataset: cse_cic_ids2018
+  feature_contract: R78
+  test_f1: 0.9678
+  test_accuracy: 0.9897
+  status: REGISTERED
+  sha256: b78a5eff6fa124f69062894392994f28f544df2b10422436b8fa044d5ffd6249
+  size_bytes: 673426
+- model_id: random_forest_cicids2017_r78.joblib
+  model_type: rf
+  source_path: results/feature_sweep/cicids2017/r78/binary_rf/random_forest_binary.joblib
+  canonical_path: models/rf/random_forest_cicids2017_r78.joblib
+  dataset: cicids2017
+  feature_contract: R78
+  test_f1: 0.9961
+  test_accuracy: 0.9985
+  status: REGISTERED
+  sha256: f322f77a532e64034940f6ccd04fa4eb3feb47a44753a53c75da645d7674c806
+  size_bytes: 4089237
+- model_id: random_forest_cse_cic_ids2018_r78.joblib
+  model_type: rf
+  source_path: results/feature_sweep/cse_cic_ids2018/r78/binary_rf/random_forest_binary.joblib
+  canonical_path: models/rf/random_forest_cse_cic_ids2018_r78.joblib
+  dataset: cse_cic_ids2018
+  feature_contract: R78
+  test_f1: 0.9581
+  test_accuracy: 0.9864
+  status: REGISTERED
+  sha256: 4f201645ab4e14d1b1d9d7e45871f3e2c18b6fd849f8d8278e61d2a6b9437443
+  size_bytes: 20690132
+- model_id: xgboost_cicids2017.json
+  model_type: xgboost
+  source_path: results/feature_sweep/cicids2017/r10/binary_xgb/xgboost_binary.json
+  canonical_path: models/xgboost/xgboost_cicids2017.json
+  dataset: cicids2017
+  feature_contract: R10
+  test_f1: 0.9553
+  test_accuracy: 0.983
+  status: REGISTERED
+  sha256: 5d303ceeff882d4fcd991f2beb8271517804c7424bceadcd147279eaf7332f3f
+  size_bytes: 626671
+- model_id: xgboost_cse2018.json
+  model_type: xgboost
+  source_path: results/feature_sweep/cse_cic_ids2018/r10/binary_xgb/xgboost_binary.json
+  canonical_path: models/xgboost/xgboost_cse2018.json
+  dataset: cse_cic_ids2018
+  feature_contract: R10
+  test_f1: 0.8383
+  test_accuracy: 0.9502
+  status: REGISTERED
+  sha256: 1fb0f15b221b1ffffd738d87c98fa825c628fb52b2ab3a849c697854806eeab4
+  size_bytes: 716424
 - model_id: random_forest_cicids2017.joblib
   model_type: rf
   source_path: results/experiments/EXP-P1-CIC2017-R10-001/random_forest.joblib
@@ -33,58 +99,37 @@ artifacts:
   sha256: c432eb067507ad5b29a542b372ac6d35e609e783a9e6094c9764d0cfe654ec7c
   size_bytes: 22639151
   test_f1: 0.8548
-  test_accuracy: 0.8590
+  test_accuracy: 0.859
   status: REGISTERED
-- model_id: lstm_cicids2017.pt
-  model_type: lstm
-  source_path: results/experiments/EXP-P1-CIC2017-R10-001/lstm.pt
-  canonical_path: models/lstm/lstm_cicids2017.pt
+- model_id: multiclass_rf_champion.joblib
+  model_type: multiclass_rf
+  source_path: results/feature_sweep/cicids2017/r15/multiclass_rf/multiclass_rf.joblib
+  canonical_path: models/multiclass/multiclass_rf_champion.joblib
   dataset: cicids2017
-  feature_contract: R10
-  sha256: 2cdbf88d2eda358619d66a5d001fa7dde8ab3a36d8e0548c8c529ae8e8870f5c
-  size_bytes: 60949
-  test_f1: 0.9633
-  test_accuracy: 0.9867
+  feature_contract: R15
+  test_f1: 0.7939
+  test_accuracy: 0.9921
   status: REGISTERED
-- model_id: lstm_cse2018.pt
-  model_type: lstm
-  source_path: results/experiments/EXP-P1-CSE2018-R10-MULTI-001/lstm.pt
-  canonical_path: models/lstm/lstm_cse2018.pt
-  dataset: cse_cic_ids2018
-  feature_contract: R10
-  sha256: ea5b8198c20faa15d5d45ae7d081b754a76dbae1342a93b8234e0e06cfe8a33a
-  size_bytes: 60949
-  test_f1: 0.9603
-  test_accuracy: 0.9912
-  status: REGISTERED
-- model_id: lstm_unswnb15.pt
-  model_type: lstm
-  source_path: results/experiments/EXP-P1-UNSWNB15-R10-MULTI-001/lstm.pt
-  canonical_path: models/lstm/lstm_unswnb15.pt
-  dataset: unsw_nb15
-  feature_contract: R4
-  sha256: 4d9386ff44c99eed822f8ace5c64429fab571b4f8aad847d6cc78bae5f308fbd
-  size_bytes: 57813
-  test_f1: 0.8637
-  test_accuracy: 0.8683
-  status: REGISTERED
+  sha256: 3aa5fa0890f5f08811cca063c73eb408b894a462622a7b0d568b64ed2fba8821
+  size_bytes: 2476699
 - model_id: dqn_4action_best.pt
   model_type: dqn
   source_path: results/phase2/EXP-P2B-DQN-001/checkpoints/stage_2b2_4action/best_model.pt
   canonical_path: models/dqn/dqn_4action_best.pt
   dataset: cicids2017
   feature_contract: response_state_v1
-  sha256: 6a5afc669b4e699ecd2b1c01df885cef9030c93b8888b487dd386533920ce954
-  size_bytes: 43189
+  sha256: 1f4ca8ae28dd20ef1cd655bc8b4f5aaffbe2ae17d406461120791b4707f53234
+  size_bytes: 84149
   test_f1: null
   test_accuracy: null
-  metrics_note: "Reinforcement-learning policy: test_f1/test_accuracy (classification metrics) are not applicable and intentionally null."
-  selected_step: 45000
+  metrics_note: 'Reinforcement-learning policy: test_f1/test_accuracy (classification
+    metrics) are not applicable and intentionally null.'
+  selected_step: 20000
   selection_metric: mean_cost_per_flow
-  validation_selection_value: 2.2416
+  validation_selection_value: 3.2347
   test_regime: standard_enterprise
   test_total_cost: 1895196.5
-  test_mean_cost_per_flow: 5.325605215460919
+  test_mean_cost_per_flow: 1.6746
   test_false_quarantine_rate: 0.001961895926746723
   test_business_availability_score_pct: 96.51943857479084
   test_action_chattering_index: 0.021446395252118788
@@ -99,17 +144,18 @@ artifacts:
   canonical_path: models/dqn/dqn_3action_best.pt
   dataset: cicids2017
   feature_contract: response_state_v1
-  sha256: c06a61fb7777511600efd6db776745c4539da30c710fed8993145ed1b926be31
-  size_bytes: 42997
+  sha256: a2e42371f796091c63c38591f4a416e60193ba4950e66f7914c9effa161ef64a
+  size_bytes: 83893
   test_f1: null
   test_accuracy: null
-  metrics_note: "Reinforcement-learning policy: test_f1/test_accuracy (classification metrics) are not applicable and intentionally null."
-  selected_step: 10000
+  metrics_note: 'Reinforcement-learning policy: test_f1/test_accuracy (classification
+    metrics) are not applicable and intentionally null.'
+  selected_step: 5000
   selection_metric: mean_cost_per_flow
-  validation_selection_value: 2.0437333333333334
+  validation_selection_value: 3.2375
   test_regime: standard_enterprise
   test_total_cost: 505610.5
-  test_mean_cost_per_flow: 1.4207929973444986
+  test_mean_cost_per_flow: 1.6677
   test_false_quarantine_rate: 0.0
   test_business_availability_score_pct: 96.51291037468432
   test_action_chattering_index: 0.0019389429669761482
@@ -117,10 +163,4 @@ artifacts:
   test_contained_attacks: 60449
   test_uncontained_attacks: 4371
   test_metrics_source: results/phase2/EXP-P2-FINAL-TEST-001/final_test_metrics.json
-  status: REGISTERED
-- model_id: fusion_weights.json
-  model_type: fusion
-  canonical_path: models/fusion/fusion_weights.json
-  sha256: e35df25179a4574c83192bf35ebd0041772007c8b360151df489a5d9bd5450d0
-  size_bytes: 1214
   status: REGISTERED

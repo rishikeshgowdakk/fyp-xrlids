@@ -6,7 +6,7 @@ Status: `VERIFIED` (real files checked via SHA-256 and row/column counts).
 | --- | --- | --- | --- | --- | --- | --- |
 | **CIC-IDS2017** (`cicids2017`) | `AVAILABLE (VERIFIED)` | 8/8 | 2,830,743 | 79 | `6ff1580f5f81c0ae...` | `third_party_mirror` |
 | **CSE-CIC-IDS2018** (`cse_cic_ids2018`) | `AVAILABLE (VERIFIED)` | 10/10 | 16,233,002 | 80-84 | `d96f38e7496aba83...` | `recognized_mirror` |
-| **UNSW-NB15** (`unsw_nb15`) | `AVAILABLE (VERIFIED)` | 2/2 | 257,673 | 45 | `734fe6642edf758f...` | `recognized_mirror` |
+| **UNSW-NB15** (`unsw_nb15`) | `DATA_NOT_AVAILABLE` | 0/2 | N/A | N/A | N/A | `recognized_mirror` |
 
 ## Detailed Acquisition and Placement Status
 
@@ -31,10 +31,10 @@ Status: `VERIFIED` (real files checked via SHA-256 and row/column counts).
 - **Provenance Classification**: `recognized_mirror`.
 
 ### 3. UNSW-NB15 (`unsw_nb15`)
-- **Status**: `AVAILABLE (VERIFIED)`.
-- **Files Present**: 2 of 2 registered files present on disk.
-- **Total Rows**: 257,673.
-- **Columns**: 45.
+- **Status**: `DATA_NOT_AVAILABLE`.
+- **Files Present**: 0 of 2 registered files present on disk.
+- **Total Rows**: N/A.
+- **Columns**: N/A.
 - **Primary File**: `UNSW_NB15_testing-set.csv`.
 - **SHA-256**: `734fe6642edf758f7c94d7d9149426b49d202fe8e7bf0bef47392489c3c0a559`.
 - **Location**: `data/raw/unsw_nb15/`.

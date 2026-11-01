@@ -125,7 +125,14 @@ class LabFirewallManager:
         self.default_ttl_seconds = default_ttl_seconds
         self.allowed_subnet = allowed_subnet
         self.netns = netns
-        self.cmd_runner = cmd_runner or subprocess.run
+        if cmd_runner is not None:
+            self.cmd_runner = cmd_runner
+        else:
+            try:
+                from xrlids.demo.privileged_runner import privileged_netns_cmd_runner
+                self.cmd_runner = privileged_netns_cmd_runner
+            except Exception:
+                self.cmd_runner = subprocess.run
         self._lab_network = ipaddress.IPv4Network(allowed_subnet)
 
         self._active_rules: dict[str, FirewallRuleRecord] = {}  # source_ip -> FirewallRuleRecord
@@ -143,10 +150,13 @@ class LabFirewallManager:
 
     # ------------------------------------------------ Operator Enablement Controls
     def enable_enforcement(self, operator_token: str = "OPERATOR_AUTHORIZED") -> bool:
-        """Explicitly enable live firewall enforcement. Requires operator token."""
+        """Explicitly enable live firewall enforcement. Requires a valid operator token."""
+        expected_token = os.environ.get("XRLIDS_OPERATOR_TOKEN", "OPERATOR_AUTHORIZED")
+        if not operator_token or not isinstance(operator_token, str) or operator_token.strip() != expected_token:
+            raise ValueError("Invalid or unauthorized operator token for firewall enforcement enablement.")
         with self._lock:
             self.enforcement_enabled = True
-            logger.warning("OPERATOR ENABLEMENT: Live firewall enforcement ACTIVATED (token: %s)", operator_token)
+            logger.warning("OPERATOR ENABLEMENT: Live firewall enforcement ACTIVATED (token verified)")
             return True
 
     def disable_enforcement(self) -> bool:

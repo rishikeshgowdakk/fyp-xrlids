@@ -231,7 +231,7 @@ def test_postgres_duplicate_event_id_idempotence(pg_store):
     assert stored.severity == "LOW"  # First record preserved
 
 
-def test_postgres_event_manager_integration_and_restart_persistence(pg_config, tmp_path):
+def test_postgres_event_manager_integration_and_restart_persistence(pg_store, pg_config, tmp_path):
     """Verify EventManager persists events to PostgreSQL and retrieves them across application restart."""
     audit_file = tmp_path / "restart_audit.jsonl"
     unique_prefix = f"restart-{int(time.time())}"

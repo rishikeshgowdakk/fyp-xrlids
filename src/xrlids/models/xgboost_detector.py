@@ -77,9 +77,9 @@ class XGBoostDetector:
 
         if isinstance(X, pd.DataFrame):
             self.feature_names = list(X.columns)
-            X_arr = X.to_numpy(dtype=float)
+            X_arr = X.to_numpy(dtype=np.float32, copy=False)
         else:
-            X_arr = np.asarray(X, dtype=float)
+            X_arr = np.asarray(X, dtype=np.float32)
             if feature_names is not None:
                 self.feature_names = list(feature_names)
             elif not self.feature_names:
@@ -103,7 +103,11 @@ class XGBoostDetector:
         if eval_set:
             formatted_eval_set = []
             for ex, ey in eval_set:
-                ex_arr = ex.to_numpy(dtype=float) if isinstance(ex, pd.DataFrame) else np.asarray(ex, dtype=float)
+                ex_arr = (
+                    ex.to_numpy(dtype=np.float32, copy=False)
+                    if isinstance(ex, pd.DataFrame)
+                    else np.asarray(ex, dtype=np.float32)
+                )
                 ey_arr = np.asarray(ey, dtype=int).ravel()
                 formatted_eval_set.append((ex_arr, ey_arr))
 
@@ -125,8 +129,8 @@ class XGBoostDetector:
                     "feature order/name mismatch between training and inference:\n"
                     f"expected={self.feature_names}\ngot={list(X.columns)}"
                 )
-            return X.to_numpy(dtype=float)
-        arr = np.asarray(X, dtype=float)
+            return X.to_numpy(dtype=np.float32, copy=False)
+        arr = np.asarray(X, dtype=np.float32)
         if self.feature_names and arr.ndim > 1 and arr.shape[1] != len(self.feature_names):
             raise XGBoostError(
                 f"Feature dimension mismatch: expected {len(self.feature_names)}, got {arr.shape[1]}"

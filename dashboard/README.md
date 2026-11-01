@@ -1,9 +1,8 @@
-# XRL-IDARS Operational Dashboards & Research Workbench
+# XRL-IDARS Operational Command Center
 
-XRL-IDARS provides two complementary dashboard interfaces:
+XRL-IDARS provides a single, high-performance operational server (`dashboard/server.py`) serving the unified real-time defense console on port 8000:
 
-1. **🛡️ Primary Operational Command Center (Streamlit)**: High-level operational command center running on port 8501 (`dashboard/streamlit_app.py` with 8 dedicated sub-pages in `dashboard/pages/01_Overview.py` through `08_System_Telemetry.py`). Integrates real-time Scapy sniffing, PCAP replay, sample traffic generation, Random Forest detection, Lundberg TreeSHAP explanations, RFC protocol rules, multi-flow source tracking, and Dueling DQN response recommendations.
-2. **🔬 Supplementary Research Workbench & Demo Interface (Pure-Python)**: Zero-dependency web server running on port 8000 (`dashboard/server.py`, `dashboard/index.html`, `dashboard/demo.html`, `dashboard/app.js`). Prioritizes full held-out benchmark evaluations, multi-model comparisons, runtime microbenchmarks, and 2-minute live exhibition demonstration scenarios.
+- **🛡️ SOC Operations Console (`/`)**: Real-time high-throughput intrusion detection and autonomous response interface. Directly connects to Scapy packet capture, canonical flow assembly, sub-millisecond Random Forest perception, exact local TreeSHAP attribution, causal Dueling DQN policy evaluation, deterministic safety-gated firewall isolation, and headline benchmark baseline tracking.
 
 ---
 
@@ -15,11 +14,11 @@ The workbench is organized into two top-level operating modes with five core res
 Dedicated to held-out empirical benchmark evaluations, multi-model comparisons, runtime microbenchmarks, TreeSHAP attributions, autonomous response policies, and audited scientific limitations:
 
 #### 1. 📊 Section 1: Dataset Explorer & Evaluation
-- Evaluates held-out benchmark splits across four benchmark configurations:
-  - **CIC-IDS2017** (Flagship — 355,833 aligned test flows, R10 contract)
-  - **CSE-CIC-IDS2018** (Enterprise Cloud — 1,662,419 test flows, R10 contract)
-  - **UNSW-NB15** (Sensor Degraded — 24,496 test flows, R4 contract)
+- Evaluates held-out benchmark splits across benchmark configurations:
+  - **CIC-IDS2017** (Flagship Champion — 355,833 aligned test flows, R78/R10 contract)
+  - **CSE-CIC-IDS2018** (Cloud Testbed — 1,662,419 test flows, R78/R10 contract)
   - **CSE-CIC-IDS2018 Temporal Holdout** (1,631,630 test flows across chronological future days)
+  - **UNSW-NB15** (Auxiliary Phase 1 Reference — 24,496 test flows, R4 contract; strictly excluded from full 79-column modeling)
 - Population slice toggle: Aligned Sequence Slice ($355,833$) vs Tabular Split ($355,865$), with the exact 32-flow boundary derivation documented ($8 \text{ capture files} \times (T-1) \text{ boundary flows for } T=5$).
 - High-level metric tiles: Accuracy, Precision, Recall, F1-Score, ROC-AUC, PR-AUC.
 - Held-out Confusion Matrix visualizer (TN, FP, FN, TP).
@@ -58,7 +57,7 @@ Dedicated to held-out empirical benchmark evaluations, multi-model comparisons, 
 
 #### 5. 🛡️ Section 5: Autonomous Response
 - Controlled benchmark comparing trained Deep Q-Network against the zero-parameter `CostOptimalThresholdPolicy` on held-out 355k test flows.
-- Multi-regime selector: Standard Enterprise, High Availability, High Security Enclave across 3-action and 4-action modes.
+- Multi-regime selector: Standard, High Availability, High Security Enclave across 3-action and 4-action modes.
 - Paired statistical comparison with 95% bootstrap CI and p-values.
 - Highlights that the analytic Cost-Optimal baseline beats DQN in 4 of 6 settings (up to 20.12% lower cost) and executes ~51x faster (1.95 µs vs 100.23 µs policy-only).
 - Deterministic Safety Gate status: 100% authoritative override on invalid actions. Production autonomous enforcement remains strictly `NO-GO`.
@@ -105,42 +104,26 @@ Designed for live exhibition visitors and demonstrations to present a clean, unf
 
 ## 🚀 Quick Start
 
-### 1. Launch Primary Operational Dashboard (Streamlit)
+### Launch Unified SOC Operations Console
 ```bash
 # Activate virtual environment
 source .venv/bin/activate
 
-# Launch Streamlit Operational Command Center (default port 8501)
-streamlit run dashboard/streamlit_app.py --server.port 8501
+# Launch the Unified Server (port 8000)
+python dashboard/server.py 8000
 ```
-- **Primary Operational Dashboard**: [http://127.0.0.1:8501](http://127.0.0.1:8501)
-
-### 2. Launch Supplementary Research Workbench & Demo (Pure-Python)
-```bash
-# Launch the Pure-Python Research Workbench & Demonstration Server (default port 8000)
-python dashboard/server.py
-```
-- **Live Demonstration Page**: [http://127.0.0.1:8000/demo.html](http://127.0.0.1:8000/demo.html)
-- **Full Research Workbench**: [http://127.0.0.1:8000/index.html](http://127.0.0.1:8000/index.html)
+- **SOC Operations Console**: [http://127.0.0.1:8000/](http://127.0.0.1:8000/) (or `/demo.html`)
 
 ---
 
-## 🛡️ Streamlit Operational Command Center (Phase 12)
-
-Alongside the HTML5 Research Workbench, XRL-IDARS provides a comprehensive multi-page **Streamlit Command Center** covering end-to-end active pipeline operations:
-
-```bash
-# Launch Streamlit Command Center (port 8501)
-.venv/bin/streamlit run dashboard/streamlit_app.py
-```
-
-### 8 Dedicated Streamlit Operational Modules:
-1. `01_Overview.py`: Architecture KPIs, active pipeline health, and real-time security event stream.
-2. `02_Live_Ingestion.py`: Streaming PCAP replay controls, Scapy socket capture, and active canonical 5-tuple flow assembler.
-3. `03_Model_Evaluation.py`: Multi-dataset benchmark metrics (CIC-IDS2017, CSE-CIC-IDS2018, UNSW-NB15) with dynamic head-to-head RF vs XGBoost tables and latency speedups.
-4. `04_Explainability.py`: Interactive TreeSHAP local feature attribution explorer, waterfall rankings, and threat direction badges.
-5. `05_Rule_Intelligence.py`: Canonical RFC 793/1122 protocol rule catalog, packet simulator, and hybrid arbitration truth matrix.
-6. `06_Source_Tracking.py`: Per-host 60s sliding window table, active cooldown timers, and multi-flow escalation trigger simulation.
+## 🛡️ Core Capabilities:
+1. **Live Wire & PCAP Ingestion**: Scapy socket capture and active canonical 5-tuple flow assembler.
+2. **Sub-Millisecond Perception**: Canonical $R_{10}$ 10-moment Random Forest classifier.
+3. **Deterministic Rule Shield**: RFC 793/1122 protocol rule catalog and hybrid risk arbitration.
+4. **Exact TreeSHAP Attribution**: Local waterfall feature attributions for every flagged flow.
+5. **Causal Autonomous Response**: 6D state space Dueling Deep Q-Network policy.
+6. **Deterministic Safety Shield**: Gateway protection, 5% blast radius cap, and oscillation cooldown.
+7. **Lab Firewall Actuation**: Non-disruptive, auto-expiring host/container iptables enforcement.
 7. `07_Response_Policy.py`: 6D causal state inputs, Dueling DQN Q-value bar charts, and Deterministic Safety Gate verification.
 8. `08_System_Telemetry.py`: End-to-end latency waterfall chart, searchable JSON audit trail, and export facilities.
 

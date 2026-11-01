@@ -35,39 +35,154 @@
     "urg_count"
   ],
   "n_features": 30,
+  "total_columns_with_label": 31,
+  "train_metrics": {
+    "accuracy": 0.9844291095679738,
+    "f1": 0.9523581058388907
+  },
+  "val_metrics": {
+    "accuracy": 0.9835268688023718,
+    "f1": 0.9495263825084911
+  },
   "metrics": {
-    "accuracy": 0.9865,
-    "precision": 0.9860372340425532,
-    "recall": 0.9286161552911709,
-    "f1": 0.9564656562399226,
-    "specificity": 0.9975008925383791,
-    "balanced_accuracy": 0.9630585239147751,
-    "fpr": 0.0024991074616208496,
-    "fnr": 0.07138384470882905,
-    "roc_auc": 0.9896291548676855,
-    "pr_auc": 0.9756744213280086,
+    "accuracy": 0.9836052720774576,
+    "precision": 0.9570769459741033,
+    "recall": 0.9426544313817468,
+    "f1": 0.9498109417464257,
+    "specificity": 0.9916720929930365,
+    "balanced_accuracy": 0.9671632621873916,
+    "fpr": 0.008327907006963505,
+    "fnr": 0.05734556861825325,
+    "roc_auc": 0.9937689969952664,
+    "pr_auc": 0.9826746567411238,
     "confusion_matrix": {
-      "tn": 8382,
-      "fp": 21,
-      "fn": 114,
-      "tp": 1483
+      "tn": 686843,
+      "fp": 5768,
+      "fn": 7824,
+      "tp": 128612
     },
     "support": {
-      "benign": 8403,
-      "attack": 1597,
-      "total": 10000
+      "benign": 692611,
+      "attack": 136436,
+      "total": 829047
+    },
+    "bootstrap_ci": {
+      "accuracy_95ci": {
+        "lower": 0.9833254326956131,
+        "upper": 0.9838706671636228,
+        "std": 0.0001393672313600816
+      },
+      "f1_95ci": {
+        "lower": 0.9489703985733879,
+        "upper": 0.9506687889201413,
+        "std": 0.0004256577783015647
+      }
+    }
+  },
+  "slice_analysis": {
+    "BENIGN": {
+      "support": 692611,
+      "correct": 686843,
+      "errors": 5768,
+      "slice_accuracy_or_recall": 0.9916720929930365,
+      "mean_predicted_score": 0.048797333665576405
+    },
+    "BOT": {
+      "support": 28493,
+      "correct": 28475,
+      "errors": 18,
+      "slice_accuracy_or_recall": 0.9993682658898677,
+      "mean_predicted_score": 0.9971175546665545
+    },
+    "BRUTE FORCE -WEB": {
+      "support": 46,
+      "correct": 33,
+      "errors": 13,
+      "slice_accuracy_or_recall": 0.717391304347826,
+      "mean_predicted_score": 0.736202015603754
+    },
+    "BRUTE FORCE -XSS": {
+      "support": 15,
+      "correct": 10,
+      "errors": 5,
+      "slice_accuracy_or_recall": 0.6666666666666666,
+      "mean_predicted_score": 0.7484111492751632
+    },
+    "DDOS ATTACK-HOIC": {
+      "support": 39754,
+      "correct": 39688,
+      "errors": 66,
+      "slice_accuracy_or_recall": 0.9983397897066962,
+      "mean_predicted_score": 0.9857488567880573
+    },
+    "DDOS ATTACK-LOIC-UDP": {
+      "support": 330,
+      "correct": 330,
+      "errors": 0,
+      "slice_accuracy_or_recall": 1.0,
+      "mean_predicted_score": 0.9984167617385534
+    },
+    "DOS ATTACKS-GOLDENEYE": {
+      "support": 8360,
+      "correct": 8360,
+      "errors": 0,
+      "slice_accuracy_or_recall": 1.0,
+      "mean_predicted_score": 0.9961509116485948
+    },
+    "DOS ATTACKS-HULK": {
+      "support": 29385,
+      "correct": 29385,
+      "errors": 0,
+      "slice_accuracy_or_recall": 1.0,
+      "mean_predicted_score": 0.9930460641920134
+    },
+    "DOS ATTACKS-SLOWHTTPTEST": {
+      "support": 12,
+      "correct": 10,
+      "errors": 2,
+      "slice_accuracy_or_recall": 0.8333333333333334,
+      "mean_predicted_score": 0.6148994754539325
+    },
+    "DOS ATTACKS-SLOWLORIS": {
+      "support": 1989,
+      "correct": 1984,
+      "errors": 5,
+      "slice_accuracy_or_recall": 0.9974861739567622,
+      "mean_predicted_score": 0.9933347096511359
+    },
+    "INFILTERATION": {
+      "support": 9275,
+      "correct": 1562,
+      "errors": 7713,
+      "slice_accuracy_or_recall": 0.16840970350404313,
+      "mean_predicted_score": 0.30749574736935864
+    },
+    "SQL INJECTION": {
+      "support": 3,
+      "correct": 1,
+      "errors": 2,
+      "slice_accuracy_or_recall": 0.3333333333333333,
+      "mean_predicted_score": 0.4228018744461377
+    },
+    "SSH-BRUTEFORCE": {
+      "support": 18774,
+      "correct": 18774,
+      "errors": 0,
+      "slice_accuracy_or_recall": 1.0,
+      "mean_predicted_score": 0.9995607411518973
     }
   },
   "latency": {
-    "mean_ms": 38.25982340145856,
-    "median_ms": 37.040058996353764,
-    "std_ms": 6.13763060908987,
-    "p95_ms": 49.79448076119297,
-    "p99_ms": 63.71938178737766,
-    "min_ms": 24.715734005440027,
-    "max_ms": 66.66342300013639,
+    "mean_ms": 30.83850846029236,
+    "median_ms": 28.432819999579806,
+    "std_ms": 5.280672117080874,
+    "p95_ms": 39.877493504900485,
+    "p99_ms": 41.06391325811275,
+    "min_ms": 24.722314003156498,
+    "max_ms": 43.76178800157504,
+    "throughput_flows_per_s": 35.17062324506604,
     "n_samples": 100
   },
-  "training_time_s": 1.9537756443023682,
-  "model_size_mb": 2.3702707290649414
+  "training_time_s": 1761.8843739032745,
+  "model_size_mb": 19.852059364318848
 }

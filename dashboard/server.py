@@ -110,35 +110,47 @@ BENCHMARK_CONFIGS = {
         "short_name": "CIC-IDS2017",
         "exp_dir": REPO_ROOT / "results" / "experiments" / "EXP-P1-CIC2017-R10-001",
         "contract": "R10 (10 features)",
-        "test_population": "355,833 test flows",
-        "accuracy_fusion": "99.06%",
-        "f1_fusion": "0.9745",
+        "test_population": "355,865 test flows",
+        "accuracy_rf": "97.89%",
+        "f1_rf": "0.9515",
+        "accuracy_xgb": "98.92%",
+        "f1_xgb": "0.9585",
+        "accuracy_fusion": "98.92%",
+        "f1_fusion": "0.9585",
         "role": "Primary flagship; Dueling DQN autonomous response policy trained on these flow states.",
-        "description": "Enterprise lab benchmark containing Friday DDoS, Wednesday DoS (Hulk/Slowloris), and PortScan attacks.",
+        "description": "Lab benchmark containing Friday DDoS, Wednesday DoS (Hulk/Slowloris), and PortScan attacks.",
     },
     "cse2018": {
         "id": "cse2018",
-        "name": "CSE-CIC-IDS2018 (Enterprise Cloud Benchmark)",
+        "name": "CSE-CIC-IDS2018 (Cloud Benchmark)",
         "short_name": "CSE-CIC-IDS2018",
         "exp_dir": REPO_ROOT / "results" / "experiments" / "EXP-P1-CSE2018-R10-MULTI-001",
         "contract": "R10 (10 features)",
-        "test_population": "1,662,419 test flows",
-        "accuracy_fusion": "99.12%",
-        "f1_fusion": "0.9603",
-        "role": "Large-scale AWS enterprise cloud testbed; 16M raw flows evaluated with Policy A deduplication.",
-        "description": "Amazon AWS infrastructure with 500 victim servers and diverse attack fleets.",
+        "test_population": "1,662,459 test flows",
+        "accuracy_rf": "95.83%",
+        "f1_rf": "0.8284",
+        "accuracy_xgb": "98.17%",
+        "f1_xgb": "0.9164",
+        "accuracy_fusion": "98.17%",
+        "f1_fusion": "0.9164",
+        "role": "Large-scale AWS cloud testbed; 8.3M deduplicated flows across all 10 days.",
+        "description": "Amazon AWS infrastructure with 500 victim servers and diverse multi-day attack fleets.",
     },
     "unswnb15": {
         "id": "unswnb15",
-        "name": "UNSW-NB15 (Auxiliary Schema Benchmark)",
-        "short_name": "UNSW-NB15",
+        "name": "UNSW-NB15 (Auxiliary Degraded Schema)",
+        "short_name": "UNSW-NB15 (Auxiliary)",
         "exp_dir": REPO_ROOT / "results" / "experiments" / "EXP-P1-UNSWNB15-R10-MULTI-001",
         "contract": "R4 (4 features)",
-        "test_population": "24,496 test flows",
-        "accuracy_fusion": "89.96%",
-        "f1_fusion": "0.8970",
-        "role": "Sensor schema degradation & cross-dataset transfer study (Argus flow exporter omitted TCP flags).",
-        "description": "Australian Cyber Security Centre benchmark evaluated under degraded 4-feature contract.",
+        "test_population": "24,504 test flows",
+        "accuracy_rf": "85.90%",
+        "f1_rf": "0.8351",
+        "accuracy_xgb": "86.83%",
+        "f1_xgb": "0.8471",
+        "accuracy_fusion": "86.83%",
+        "f1_fusion": "0.8471",
+        "role": "Auxiliary schema degradation study (Argus omitted TCP flags; strictly excluded from full 79-column models).",
+        "description": "Auxiliary Phase 1 reference benchmark evaluated under degraded 4-feature contract; excluded from prototype modeling.",
     },
     "cse2018_temporal": {
         "id": "cse2018_temporal",
@@ -147,6 +159,10 @@ BENCHMARK_CONFIGS = {
         "exp_dir": REPO_ROOT / "results" / "experiments" / "EXP-P1-CSE2018-TEMPORAL-R10-001",
         "contract": "R10 (10 features)",
         "test_population": "1,631,630 test flows",
+        "accuracy_rf": "95.83%",
+        "f1_rf": "0.8284",
+        "accuracy_xgb": "98.17%",
+        "f1_xgb": "0.9164",
         "accuracy_fusion": "96.33%",
         "f1_fusion": "0.0113",
         "role": "Chronological future-day holdout; empirical demonstration of out-of-distribution temporal generalization collapse.",
@@ -745,8 +761,13 @@ class LiveSession:
                 "attack_score": target_flow.get("attack_score"),
                 "prediction_label": target_flow.get("prediction_label"),
                 "detection_source": target_flow.get("detection_source"),
-                "dqn_action": target_flow.get("dqn_action"),
-                "enforced_action": target_flow.get("enforced_action"),
+                "dqn_action": target_flow.get("dqn_action") or "ALLOW",
+                "enforced_action": target_flow.get("enforced_action") or "ALLOW",
+                "safety_override": target_flow.get("safety_override", False),
+                "override_reason": target_flow.get("override_reason"),
+                "rule_matches": target_flow.get("rule_matches", []),
+                "src_endpoint": target_flow.get("src_endpoint", ""),
+                "dst_endpoint": target_flow.get("dst_endpoint", ""),
                 "base_value": explanation.get("base_value", 0.5),
                 "top_features": explanation.get("features", []),
                 "attributions": explanation.get("attributions", []),
@@ -855,12 +876,23 @@ class LiveSession:
                             else ("RF+LSTM_FUSION" if f.get("fusion_score") is not None else "RF")
                         ),
                         "rf_score": f.get("rf_score"),
+                        "xgb_score": f.get("xgb_score"),
                         "lstm_score": f.get("lstm_score"),
                         "fusion_score": f.get("fusion_score"),
                         "attack_score": f.get("attack_score", 0.0),
                         "rule_matches": f.get("rule_matches", []),
-                        "model_used": "RandomForest_CICIDS2017",
+                        "model_used": f.get("model_name") or (
+                            "XGBoost_CICIDS2017"
+                            if f.get("detection_source") in ("XGB", "XGBOOST") or f.get("xgb_score") is not None
+                            else "RandomForest_CICIDS2017"
+                        ),
                         "timestamp": f.get("timestamp", ""),
+                        "src_endpoint": f.get("src_endpoint", ""),
+                        "dst_endpoint": f.get("dst_endpoint", ""),
+                        "dqn_action": f.get("dqn_action") or "ALLOW",
+                        "enforced_action": f.get("enforced_action") or "ALLOW",
+                        "safety_override": f.get("safety_override", False),
+                        "override_reason": f.get("override_reason"),
                     }
                     for f in recent_flows
                 ],
@@ -942,7 +974,7 @@ class LiveSession:
                 writer.writerow(row)
             return out.getvalue()
 
-    def device_snapshot(self) -> dict[str, Any]:
+    def device_snapshot(self, force_refresh: bool = False) -> dict[str, Any]:
         """Return the passive device-discovery view."""
         with self._lock:
             tracker = self._device_tracker
@@ -966,6 +998,8 @@ class LiveSession:
                 "counters": {"total": 0, "seen": 0, "cached": 0},
                 "note": "Passive observation only. No active wifi interface detected.",
             }
+        if force_refresh:
+            tracker.refresh_neighbours(force=True, probe=True)
         return tracker.snapshot()
 
     def snapshot(self) -> dict[str, Any]:
@@ -1177,9 +1211,12 @@ class LiveSession:
                     raw_packet_callback=tracker.observe_frame if tracker is not None else None,
                 )
             elif mode == "isolated_lab":
+                with self._lock:
+                    tracker = self._device_tracker
                 if PacketCaptureService.check_permissions() and interface:
                     capture = PacketCaptureService(
-                        CaptureConfig(interface=interface, bpf_filter=bpf_filter, max_packets=max_packets)
+                        CaptureConfig(interface=interface, bpf_filter=bpf_filter, max_packets=max_packets),
+                        raw_packet_callback=tracker.observe_frame if tracker is not None else None,
                     )
                 else:
                     capture = None
@@ -1718,14 +1755,10 @@ class DashboardHandler(BaseHTTPRequestHandler):
         parsed = urlparse(self.path)
         path = parsed.path
 
-        if path in ("/", "/index.html"):
-            self.serve_file(DASHBOARD_DIR / "index.html", "text/html; charset=utf-8")
-        elif path in ("/demo", "/demo.html"):
+        if path in ("/", "/index.html", "/demo", "/demo.html"):
             self.serve_file(DASHBOARD_DIR / "demo.html", "text/html; charset=utf-8")
-        elif path == "/demo.js":
+        elif path in ("/demo.js", "/app.js"):
             self.serve_file(DASHBOARD_DIR / "demo.js", "application/javascript; charset=utf-8")
-        elif path == "/app.js":
-            self.serve_file(DASHBOARD_DIR / "app.js", "application/javascript; charset=utf-8")
         elif path == "/api/data":
             query = parse_qs(parsed.query)
             bench = query.get("benchmark", ["cicids2017"])[0]
@@ -1844,7 +1877,9 @@ class DashboardHandler(BaseHTTPRequestHandler):
         elif path == "/api/live/dataset-categories":
             self.send_json({"categories": DATASET_CATEGORIES})
         elif path == "/api/live/devices":
-            self.send_json(LIVE_SESSION.device_snapshot())
+            query = parse_qs(parsed.query)
+            force = query.get("refresh", ["false"])[0].lower() in ("true", "1")
+            self.send_json(LIVE_SESSION.device_snapshot(force_refresh=force))
         elif path == "/api/live/firewall":
             LIVE_SESSION.firewall_manager.check_expirations()
             self.send_json({
@@ -2103,6 +2138,8 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 "source": "PROBE",
             })
             self.send_json(res)
+        elif parsed.path in ("/api/live/devices/refresh", "/api/demo/devices/refresh"):
+            self.send_json(LIVE_SESSION.device_snapshot(force_refresh=True))
         elif parsed.path == "/api/live/firewall/toggle":
             if LIVE_SESSION.firewall_manager.enforcement_enabled:
                 LIVE_SESSION.firewall_manager.disable_enforcement()

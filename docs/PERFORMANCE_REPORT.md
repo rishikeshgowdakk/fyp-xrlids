@@ -42,10 +42,10 @@ Empirical metrics evaluated against unseen holdout test partitions across the th
 |:---|:---:|:---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---|
 | **CIC-IDS2017** | $R_{10}$ | Random Forest (100 Trees) | 355,865 | 98.15% | **99.01%** | 0.9512 | **0.9824** | 0.9968 | 25.14 MB | **Canonical Live Champion** |
 | **CIC-IDS2017** | $R_{10}$ | XGBoost Candidate | 355,865 | **98.48%** | 96.53% | **0.9585** | 0.9812 | 0.9965 | **0.60 MB** | **Offline Candidate Wrapper** |
-| **CSE-CIC-IDS2018** | $R_{10}$ | Random Forest (100 Trees) | 328,180 | 78.33% | 10.19% | 0.1780 | 0.3564 | 0.6061 | 65.08 MB | Canonical Baseline (Day 1 Infil.) |
-| **CSE-CIC-IDS2018** | $R_{10}$ | XGBoost Candidate | 328,180 | 78.93% | 10.13% | 0.1814 | 0.4111 | 0.6445 | 0.58 MB | Offline Candidate (Day 1 Infil.) |
-| **UNSW-NB15** | $R_4$ | Random Forest (100 Trees) | 175,341 | **85.88%** | **92.23%** | **0.8546** | **0.9321** | **0.9485** | 21.59 MB | **Canonical Baseline Winner** |
-| **UNSW-NB15** | $R_4$ | XGBoost Candidate | 175,341 | 85.62% | 88.51% | 0.8471 | 0.9214 | 0.9414 | 0.58 MB | Offline Candidate |
+| **CSE-CIC-IDS2018** | $R_{10}$ | Random Forest (100 Trees) | 1,662,459 | 97.23% | **95.80%** | 0.8861 | **0.9676** | **0.9902** | 65.08 MB | Canonical Baseline (Multi-Day) |
+| **CSE-CIC-IDS2018** | $R_{10}$ | XGBoost Candidate | 1,662,459 | **98.17%** | 88.91% | **0.9164** | 0.9638 | 0.9878 | **0.68 MB** | Offline Candidate (Multi-Day) |
+| **UNSW-NB15** | $R_4$ | Random Forest (100 Trees) | 24,504 | **85.88%** | **92.23%** | **0.8546** | **0.9321** | **0.9485** | 21.59 MB | **Canonical Baseline Winner** |
+| **UNSW-NB15** | $R_4$ | XGBoost Candidate | 24,504 | 85.62% | 88.51% | 0.8471 | 0.9214 | 0.9414 | **0.58 MB** | Offline Candidate |
 
 ---
 

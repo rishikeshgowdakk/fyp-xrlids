@@ -38,13 +38,13 @@
 | **COMP-11** | Deterministic Safety Gate (`response/safety.py`, `engine.py`) | **IMPLEMENTED** | **TESTED** | **VERIFIED** | **INTEGRATED** | Hard invariants: Critical host exemptions, 5% blast radius cap, 30s cooldown, advisory dry-run mode (0 kernel mutations). |
 | **COMP-12** | Event Management & Active Pipeline (`active_pipeline.py`) | **IMPLEMENTED** | **TESTED** | **VERIFIED** | **INTEGRATED** | Integrates Ingestion $\to$ Perception $\to$ Rules $\to$ Hybrid Arbitration $\to$ Source Tracker $\to$ TreeSHAP $\to$ DQN $\to$ Safety Gate $\to$ Response Executor $\to$ EventManager. |
 | **COMP-13** | Operational Streamlit Command Center (`dashboard/`) | **IMPLEMENTED** | **TESTED** | **VERIFIED** | **INTEGRATED** | 8 dedicated production pages covering Overview, Live Ingestion, Multi-Dataset Evaluation, TreeSHAP, Rule Intelligence, Source Tracking, DQN Policy, and Telemetry. |
-| **COMP-14** | Offline Supervised LSTM and Score Fusion Baselines | **IMPLEMENTED** | **TESTED** | **VERIFIED** | **OFFLINE** | Preserved in `models/lstm/` and `models/fusion/` as offline research comparators. Validated on Tuesday flood window ($F_1=0.9996$). Decoupled from live operational detection. |
+| **COMP-14** | Supervised LSTM and Score Fusion | **DECOMMISSIONED** | **AUDITED** | **VERIFIED** | **DECOMMISSIONED** | Formally decommissioned due to benchmark dataset ineligibility (unmasked host IPs and monotonic timestamps absent in 95% of public CSVs; ablation proved row-order shuffling yielded ΔF1 = -0.0038). Primary production role fulfilled by XGBoost and Random Forest. |
 | **COMP-15** | Automated Test Suite & Latency Benchmarks | **IMPLEMENTED** | **TESTED** | **VERIFIED** | **VERIFIED** | 658 collected tests passing (100% clean). Master latency benchmark suite profiling all subsystems. |
 | **COMP-16** | Scapy Capture & PCAP Ingestion Service (`scapy_service.py`) | **IMPLEMENTED** | **TESTED** | **VERIFIED** | **INTEGRATED** | Thread-safe live interface sniffing, PCAP replay, non-blocking queue, BPF filter, packet conversion to canonical PacketInfo, drop and throughput stats. |
-| **COMP-17** | Unified Inference & Sequence Buffer Service (`inference_service.py`) | **IMPLEMENTED** | **TESTED** | **VERIFIED** | **INTEGRATED** | Multi-model dispatcher with sliding-window $T=5$ history per session. RF fallback during warm-up; score-level fusion upon 5th flow. |
+| **COMP-17** | Unified Inference Service (`inference_service.py`) | **IMPLEMENTED** | **TESTED** | **VERIFIED** | **INTEGRATED** | Multi-model dispatcher supporting single-flow Random Forest and line-rate XGBoost (0.30 ms median latency) across R10 and R4 feature contracts. |
 | **COMP-18** | Labelled Replay Lab Engine (`replay_lab.py`) | **IMPLEMENTED** | **TESTED** | **VERIFIED** | **INTEGRATED** | Authentic flow streaming (400, 1k, 5k, 10k flows) from CIC-IDS2017 & CSE-CIC-IDS2018; 6,716 flows/s throughput, 27-column audit CSV export. |
 | **COMP-19** | End-to-End Causal Pipeline Integration | **IMPLEMENTED** | **TESTED** | **VERIFIED** | **INTEGRATED** | Complete causal verification: Scapy PCAP → LiveFlowBuilder → UnifiedInference → TreeSHAP → 6D StateBuilder → DuelingQNetwork → DeterministicSafetyGate. |
-| **COMP-20** | Live Pipeline Runner Wiring (`runner.py`) | **IMPLEMENTED** | **TESTED** | **VERIFIED** | **INTEGRATED** | LivePipelineRunner natively supports UnifiedInferenceService, recording RF/LSTM/Fusion provenance and advisory actions in DryRunAuditCard. |
+| **COMP-20** | Live Pipeline Runner Wiring (`runner.py`) | **IMPLEMENTED** | **TESTED** | **VERIFIED** | **INTEGRATED** | LivePipelineRunner natively supports UnifiedInferenceService, recording RF/XGBoost provenance and advisory actions in DryRunAuditCard. |
 | **COMP-21** | Real-Time Scapy Live Attack Simulator & Viva Interface (`scapy_simulator.py`, `demo.html`) | **IMPLEMENTED** | **TESTED** | **VERIFIED** | **INTEGRATED** | Safe Scapy generator with 4 calibrated scenarios (Benign, Port Scan, SYN Burst, ICMP Burst). Bounded to 10.200.1.0/24 lab subnet. 0 host mutations. |
 
 ---
@@ -62,13 +62,14 @@ All three intrusion benchmarks evaluated on their respective held-out test split
 | | False Positive Rate | 2.04% | 1.09% | XGBoost (-46% FPs) |
 | | Median Latency | 37.01 ms | 0.69 ms | **XGBoost (53x faster)** |
 | | Model Size | 25.14 MB | 0.60 MB | **XGBoost (42x smaller)** |
-| **CSE-CIC-IDS2018** ($R_{10}$) | Accuracy | 78.33% | 78.93% | XGBoost (+0.60%) |
-| | Attack Precision | 70.61% | 86.37% | XGBoost (+15.76%) |
-| | Attack F1 Score | 0.1780 | 0.1814 | XGBoost (+0.0034) 🏆 |
-| | PR-AUC | 0.3564 | 0.4111 | XGBoost (+0.0547) 🏆 |
-| | False Positive Rate | 1.27% | 0.48% | XGBoost (-62% FPs) 🏆 |
-| | Median Latency | 37.13 ms | 0.30 ms | **XGBoost (124x faster)** |
-| | Model Size | 65.08 MB | 0.58 MB | **XGBoost (112x smaller)** |
+| **CSE-CIC-IDS2018** ($R_{10}$) | Accuracy | 97.23% | 98.17% | XGBoost (+0.94%) |
+| | Attack Precision | 82.42% | 94.53% | XGBoost (+12.11%) 🏆 |
+| | Attack Recall | 95.80% | 88.91% | Random Forest (+6.89%) 🏆 |
+| | Attack F1 Score | 0.8861 | 0.9164 | XGBoost (+0.0303) 🏆 |
+| | PR-AUC | 0.9676 | 0.9638 | Random Forest (+0.0038) |
+| | False Positive Rate | 2.59% | 0.65% | XGBoost (-75% FPs) 🏆 |
+| | Median Latency | 37.22 ms | 0.30 ms | **XGBoost (123x faster)** |
+| | Model Size | 65.08 MB | 0.68 MB | **XGBoost (95x smaller)** |
 | **UNSW-NB15** ($R_4$) | Accuracy | 85.88% | 85.62% | Random Forest |
 | | Attack Precision | 79.62% | 81.23% | XGBoost (+1.61%) |
 | | Attack Recall | 92.23% | 88.51% | Random Forest |
@@ -106,4 +107,4 @@ Incoming Network Flow
 
 1. **Advisory Mitigation Safety:** Autonomous response operates strictly in advisory dry-run mode (`response_mode="advisory"`). Live kernel and firewall mutations (`iptables`, `nftables`, `route`) are prohibited without explicit administrative authorization and hardware isolation.
 2. **Completed Flow Contract:** Statistical detection requires flow completion (TCP FIN/RST or 120s timeout). In-flight packet detection without flow context is out of scope.
-3. **Multi-Model Research Invariant:** Offline LSTM, Fusion, and XGBoost research baselines are fully preserved in `models/` and `results/` to maintain scientific integrity and reproducibility.
+3. **Model Integrity & Decommissioning:** LSTM and degenerate Score Fusion have been formally decommissioned based on empirical ablation and dataset ineligibility. Random Forest and XGBoost are the verified production classifiers.

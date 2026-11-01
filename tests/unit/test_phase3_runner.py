@@ -204,6 +204,6 @@ def test_live_pipeline_runner_with_unified_inference_service():
     assert report["flows_processed"] == 1
     assert len(runner.auditor.audit_cards) == 1
     card = runner.auditor.audit_cards[0]
-    assert card.inference_source in ("RANDOM_FOREST", "RF+LSTM_FUSION")
+    assert card.inference_source in ("XGBOOST", "RANDOM_FOREST")
     assert card.rf_score is not None
     assert 0.0 <= card.threat_score <= 1.0

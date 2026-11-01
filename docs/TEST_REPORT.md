@@ -105,7 +105,7 @@ EXIT CODE:        0 (CLEAN PASS)
 - **Results:** 3 passed in 2.45s (Exit Code 0)
 - **Verified Capabilities:**
   - Verification of `CostOptimalThresholdPolicy`, `StaticAllowPolicy`, `StaticBlockPolicy`, and `ProportionalPolicy`.
-  - Exact cost matrix computation across 6 enterprise cost regimes.
+  - Exact cost matrix computation across 6 evaluation cost regimes.
 
 ### 2.7 Replay Lab & Multi-Dataset Evaluation Suite (10k Records)
 - **Command:** `pytest tests/unit/test_replay_lab.py -v`

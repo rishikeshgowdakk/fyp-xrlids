@@ -1,0 +1,317 @@
+{
+  "total_steps": 30000,
+  "episodes_completed": 300,
+  "training_time_seconds": 337.5108051300049,
+  "checkpoint_summary": {
+    "selection_metric": "mean_cost_per_flow",
+    "maximize": false,
+    "best_step": 5000,
+    "best_metric_value": 2.1363333333333334,
+    "best_checkpoint_path": "/home/rishikesh/Desktop/fyp-xrlids/results/feature_sweep/dqn/track_b1_3action/checkpoints/checkpoint_step_005000.pt",
+    "evaluated_checkpoints_count": 6,
+    "history": [
+      {
+        "step": 5000,
+        "checkpoint_path": "/home/rishikesh/Desktop/fyp-xrlids/results/feature_sweep/dqn/track_b1_3action/checkpoints/checkpoint_step_005000.pt",
+        "metric_name": "mean_cost_per_flow",
+        "metric_value": 2.1363333333333334,
+        "all_metrics": {
+          "total_steps": 15000,
+          "total_cost": 32045.0,
+          "mean_cost_per_flow": 2.1363333333333334,
+          "false_quarantine_rate": 0.0,
+          "business_availability_score_pct": 92.36251721065845,
+          "action_chattering_index": 0.03600240016001067,
+          "mitigation_delay_steps": 37.897590361445786,
+          "action_counts": {
+            "ALLOW": 11432,
+            "ALERT": 2905,
+            "RATE_LIMIT": 663,
+            "ISOLATE": 0
+          },
+          "override_counts": {},
+          "contained_attacks": 625,
+          "uncontained_attacks": 2028
+        }
+      },
+      {
+        "step": 10000,
+        "checkpoint_path": "/home/rishikesh/Desktop/fyp-xrlids/results/feature_sweep/dqn/track_b1_3action/checkpoints/checkpoint_step_010000.pt",
+        "metric_name": "mean_cost_per_flow",
+        "metric_value": 2.1517333333333335,
+        "all_metrics": {
+          "total_steps": 15000,
+          "total_cost": 32276.0,
+          "mean_cost_per_flow": 2.1517333333333335,
+          "false_quarantine_rate": 0.0,
+          "business_availability_score_pct": 92.93755568154208,
+          "action_chattering_index": 0.034868991266084406,
+          "mitigation_delay_steps": 38.29008341056534,
+          "action_counts": {
+            "ALLOW": 11507,
+            "ALERT": 2855,
+            "RATE_LIMIT": 638,
+            "ISOLATE": 0
+          },
+          "override_counts": {},
+          "contained_attacks": 609,
+          "uncontained_attacks": 2044
+        }
+      },
+      {
+        "step": 15000,
+        "checkpoint_path": "/home/rishikesh/Desktop/fyp-xrlids/results/feature_sweep/dqn/track_b1_3action/checkpoints/checkpoint_step_015000.pt",
+        "metric_name": "mean_cost_per_flow",
+        "metric_value": 2.211866666666667,
+        "all_metrics": {
+          "total_steps": 15000,
+          "total_cost": 33178.0,
+          "mean_cost_per_flow": 2.211866666666667,
+          "false_quarantine_rate": 0.0,
+          "business_availability_score_pct": 97.03571717826193,
+          "action_chattering_index": 0.030668711247416495,
+          "mitigation_delay_steps": 39.68628359592215,
+          "action_counts": {
+            "ALLOW": 12024,
+            "ALERT": 2413,
+            "RATE_LIMIT": 563,
+            "ISOLATE": 0
+          },
+          "override_counts": {},
+          "contained_attacks": 535,
+          "uncontained_attacks": 2118
+        }
+      },
+      {
+        "step": 20000,
+        "checkpoint_path": "/home/rishikesh/Desktop/fyp-xrlids/results/feature_sweep/dqn/track_b1_3action/checkpoints/checkpoint_step_020000.pt",
+        "metric_name": "mean_cost_per_flow",
+        "metric_value": 2.1698,
+        "all_metrics": {
+          "total_steps": 15000,
+          "total_cost": 32547.0,
+          "mean_cost_per_flow": 2.1698,
+          "false_quarantine_rate": 0.0,
+          "business_availability_score_pct": 96.68745444237466,
+          "action_chattering_index": 0.03120208013867591,
+          "mitigation_delay_steps": 39.54633920296571,
+          "action_counts": {
+            "ALLOW": 11974,
+            "ALERT": 2455,
+            "RATE_LIMIT": 571,
+            "ISOLATE": 0
+          },
+          "override_counts": {},
+          "contained_attacks": 543,
+          "uncontained_attacks": 2110
+        }
+      },
+      {
+        "step": 25000,
+        "checkpoint_path": "/home/rishikesh/Desktop/fyp-xrlids/results/feature_sweep/dqn/track_b1_3action/checkpoints/checkpoint_step_025000.pt",
+        "metric_name": "mean_cost_per_flow",
+        "metric_value": 2.248466666666667,
+        "all_metrics": {
+          "total_steps": 15000,
+          "total_cost": 33727.0,
+          "mean_cost_per_flow": 2.248466666666667,
+          "false_quarantine_rate": 0.0,
+          "business_availability_score_pct": 97.51356604843282,
+          "action_chattering_index": 0.030202013467564504,
+          "mitigation_delay_steps": 39.87025023169601,
+          "action_counts": {
+            "ALLOW": 12090,
+            "ALERT": 2354,
+            "RATE_LIMIT": 556,
+            "ISOLATE": 0
+          },
+          "override_counts": {},
+          "contained_attacks": 530,
+          "uncontained_attacks": 2123
+        }
+      },
+      {
+        "step": 30000,
+        "checkpoint_path": "/home/rishikesh/Desktop/fyp-xrlids/results/feature_sweep/dqn/track_b1_3action/checkpoints/checkpoint_step_030000.pt",
+        "metric_name": "mean_cost_per_flow",
+        "metric_value": 2.2343,
+        "all_metrics": {
+          "total_steps": 20000,
+          "total_cost": 44686.0,
+          "mean_cost_per_flow": 2.2343,
+          "false_quarantine_rate": 0.0,
+          "business_availability_score_pct": 97.15103183782796,
+          "action_chattering_index": 0.031001550077503874,
+          "mitigation_delay_steps": 39.81220013708019,
+          "action_counts": {
+            "ALLOW": 16017,
+            "ALERT": 3226,
+            "RATE_LIMIT": 757,
+            "ISOLATE": 0
+          },
+          "override_counts": {},
+          "contained_attacks": 718,
+          "uncontained_attacks": 2855
+        }
+      }
+    ]
+  },
+  "history": [
+    {
+      "step": 5000,
+      "epsilon": 0.8137627450980393,
+      "beta": 0.49998000000000004,
+      "loss": 1.0909373760223389,
+      "val_metrics": {
+        "total_steps": 15000,
+        "total_cost": 32045.0,
+        "mean_cost_per_flow": 2.1363333333333334,
+        "false_quarantine_rate": 0.0,
+        "business_availability_score_pct": 92.36251721065845,
+        "action_chattering_index": 0.03600240016001067,
+        "mitigation_delay_steps": 37.897590361445786,
+        "action_counts": {
+          "ALLOW": 11432,
+          "ALERT": 2905,
+          "RATE_LIMIT": 663,
+          "ISOLATE": 0
+        },
+        "override_counts": {},
+        "contained_attacks": 625,
+        "uncontained_attacks": 2028
+      },
+      "is_best": true,
+      "checkpoint": "/home/rishikesh/Desktop/fyp-xrlids/results/feature_sweep/dqn/track_b1_3action/checkpoints/checkpoint_step_005000.pt"
+    },
+    {
+      "step": 10000,
+      "epsilon": 0.6274882352941177,
+      "beta": 0.59998,
+      "loss": 0.319082111120224,
+      "val_metrics": {
+        "total_steps": 15000,
+        "total_cost": 32276.0,
+        "mean_cost_per_flow": 2.1517333333333335,
+        "false_quarantine_rate": 0.0,
+        "business_availability_score_pct": 92.93755568154208,
+        "action_chattering_index": 0.034868991266084406,
+        "mitigation_delay_steps": 38.29008341056534,
+        "action_counts": {
+          "ALLOW": 11507,
+          "ALERT": 2855,
+          "RATE_LIMIT": 638,
+          "ISOLATE": 0
+        },
+        "override_counts": {},
+        "contained_attacks": 609,
+        "uncontained_attacks": 2044
+      },
+      "is_best": false,
+      "checkpoint": "/home/rishikesh/Desktop/fyp-xrlids/results/feature_sweep/dqn/track_b1_3action/checkpoints/checkpoint_step_010000.pt"
+    },
+    {
+      "step": 15000,
+      "epsilon": 0.4412137254901961,
+      "beta": 0.69998,
+      "loss": 0.2625150680541992,
+      "val_metrics": {
+        "total_steps": 15000,
+        "total_cost": 33178.0,
+        "mean_cost_per_flow": 2.211866666666667,
+        "false_quarantine_rate": 0.0,
+        "business_availability_score_pct": 97.03571717826193,
+        "action_chattering_index": 0.030668711247416495,
+        "mitigation_delay_steps": 39.68628359592215,
+        "action_counts": {
+          "ALLOW": 12024,
+          "ALERT": 2413,
+          "RATE_LIMIT": 563,
+          "ISOLATE": 0
+        },
+        "override_counts": {},
+        "contained_attacks": 535,
+        "uncontained_attacks": 2118
+      },
+      "is_best": false,
+      "checkpoint": "/home/rishikesh/Desktop/fyp-xrlids/results/feature_sweep/dqn/track_b1_3action/checkpoints/checkpoint_step_015000.pt"
+    },
+    {
+      "step": 20000,
+      "epsilon": 0.25493921568627453,
+      "beta": 0.7999799999999999,
+      "loss": 0.767085075378418,
+      "val_metrics": {
+        "total_steps": 15000,
+        "total_cost": 32547.0,
+        "mean_cost_per_flow": 2.1698,
+        "false_quarantine_rate": 0.0,
+        "business_availability_score_pct": 96.68745444237466,
+        "action_chattering_index": 0.03120208013867591,
+        "mitigation_delay_steps": 39.54633920296571,
+        "action_counts": {
+          "ALLOW": 11974,
+          "ALERT": 2455,
+          "RATE_LIMIT": 571,
+          "ISOLATE": 0
+        },
+        "override_counts": {},
+        "contained_attacks": 543,
+        "uncontained_attacks": 2110
+      },
+      "is_best": false,
+      "checkpoint": "/home/rishikesh/Desktop/fyp-xrlids/results/feature_sweep/dqn/track_b1_3action/checkpoints/checkpoint_step_020000.pt"
+    },
+    {
+      "step": 25000,
+      "epsilon": 0.06866470588235307,
+      "beta": 0.89998,
+      "loss": 0.6692934036254883,
+      "val_metrics": {
+        "total_steps": 15000,
+        "total_cost": 33727.0,
+        "mean_cost_per_flow": 2.248466666666667,
+        "false_quarantine_rate": 0.0,
+        "business_availability_score_pct": 97.51356604843282,
+        "action_chattering_index": 0.030202013467564504,
+        "mitigation_delay_steps": 39.87025023169601,
+        "action_counts": {
+          "ALLOW": 12090,
+          "ALERT": 2354,
+          "RATE_LIMIT": 556,
+          "ISOLATE": 0
+        },
+        "override_counts": {},
+        "contained_attacks": 530,
+        "uncontained_attacks": 2123
+      },
+      "is_best": false,
+      "checkpoint": "/home/rishikesh/Desktop/fyp-xrlids/results/feature_sweep/dqn/track_b1_3action/checkpoints/checkpoint_step_025000.pt"
+    },
+    {
+      "step": 30000,
+      "epsilon": 0.05,
+      "beta": 0.99998,
+      "loss": 0.4470216631889343,
+      "val_metrics": {
+        "total_steps": 20000,
+        "total_cost": 44686.0,
+        "mean_cost_per_flow": 2.2343,
+        "false_quarantine_rate": 0.0,
+        "business_availability_score_pct": 97.15103183782796,
+        "action_chattering_index": 0.031001550077503874,
+        "mitigation_delay_steps": 39.81220013708019,
+        "action_counts": {
+          "ALLOW": 16017,
+          "ALERT": 3226,
+          "RATE_LIMIT": 757,
+          "ISOLATE": 0
+        },
+        "override_counts": {},
+        "contained_attacks": 718,
+        "uncontained_attacks": 2855
+      },
+      "is_best": false,
+      "checkpoint": "/home/rishikesh/Desktop/fyp-xrlids/results/feature_sweep/dqn/track_b1_3action/checkpoints/checkpoint_step_030000.pt"
+    }
+  ]
+}

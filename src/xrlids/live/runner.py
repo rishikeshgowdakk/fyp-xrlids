@@ -62,7 +62,7 @@ class DryRunAuditCard:
     override_reason: str | None
     r10_features: dict[str, float]
     top_explanations: dict[str, float] = field(default_factory=dict)
-    inference_source: str = "RANDOM_FOREST"
+    inference_source: str = "XGBOOST"
     rf_score: float | None = None
     lstm_score: float | None = None
     fusion_score: float | None = None
@@ -247,7 +247,7 @@ class LivePipelineRunner:
         queue_capacity: int = 1000,
         health_config: HealthConfig | None = None,
         benchmark: str = "cicids2017",
-        enable_lstm_fusion: bool = True,
+        enable_lstm_fusion: bool = False,
     ) -> None:
         if mode == LiveMode.CONTROLLED_ENFORCEMENT:
             raise RuntimeError(

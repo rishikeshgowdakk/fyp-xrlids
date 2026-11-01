@@ -93,7 +93,7 @@ def test_end_to_end_scapy_pcap_to_safety_pipeline():
         # Model Inference
         res = inf_service.infer(features, session_key=host_ip, benchmark="cicids2017")
         assert 0.0 <= res.attack_score <= 1.0
-        assert res.inference_source in ("RANDOM_FOREST", "RF+LSTM_FUSION")
+        assert res.inference_source in ("XGBOOST", "RANDOM_FOREST", "RF+LSTM_FUSION")
 
         # TreeSHAP Explanation on Random Forest
         shap_res = explain_flow_prediction(features, benchmark="cicids2017")
@@ -153,8 +153,8 @@ def test_end_to_end_scapy_pcap_to_safety_pipeline():
             assert later_steps[0]["enforced"] == Action.ISOLATE, "Expected cooldown to maintain isolation"
 
 
-def test_lstm_sequence_buffer_triggers_fusion_on_fifth_flow():
-    """Verify that when 5 consecutive flows arrive for the same session, LSTM fusion activates."""
+def test_session_sequence_buffer_tracking_across_flows():
+    """Verify that consecutive flows track session buffer count without obsolete LSTM fusion."""
     inf_service = UnifiedInferenceService()
     session_key = "192.168.10.99:5000"
     base_features = {
@@ -170,20 +170,12 @@ def test_lstm_sequence_buffer_triggers_fusion_on_fifth_flow():
         "syn_ack_ratio": 0.5,
     }
 
-    # First 4 flows -> RF only
-    for i in range(4):
+    # Flows -> verified inference without fake fusion
+    for i in range(5):
         res = inf_service.infer(base_features, session_key=session_key, benchmark="cicids2017")
-        assert res.inference_source == "RANDOM_FOREST"
+        assert res.inference_source in ("XGBOOST", "RANDOM_FOREST")
+        assert res.xgb_score is not None
         assert res.lstm_score is None
         assert res.fusion_score is None
         assert res.sequence_length_available == i + 1
-
-    # 5th flow -> RF+LSTM_FUSION
-    res5 = inf_service.infer(base_features, session_key=session_key, benchmark="cicids2017")
-    assert res5.inference_source == "RF+LSTM_FUSION"
-    assert res5.lstm_score is not None
-    assert res5.fusion_score is not None
-    assert res5.sequence_length_available == 5
-    assert 0.0 <= res5.lstm_score <= 1.0
-    assert 0.0 <= res5.fusion_score <= 1.0
 
