@@ -120,10 +120,10 @@ def run_integrated_demonstration() -> bool:
         assert ev.source_ip == res.source_ip
         assert ev.dest_ip == res.dest_ip
 
-        # Verification 2: Random Forest Prediction
+        # Verification 2: Primary Champion Detector Prediction
         assert "attack_score" in ev.detection
         assert 0.0 <= ev.detection["attack_score"] <= 1.0
-        assert "Random Forest" in ev.detection["model_name"]
+        assert ("XGBoost" in ev.detection["model_name"] or "Random Forest" in ev.detection["model_name"])
 
         # Verification 3: TreeSHAP Explanation Association
         assert ev.explanation is not None, f"Missing TreeSHAP explanation in event {ev.event_id}"
