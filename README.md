@@ -75,25 +75,9 @@ Traditional Network Intrusion Detection Systems (NIDS) suffer from three critica
 
 ## 2. Approved Operational Architecture
 
-```mermaid
-graph TD
-    A[Raw Network Traffic / PCAP Replay] --> B[Scapy Ingestion Engine]
-    B --> C[Canonical FlowEngine - Bidirectional 5-Tuple]
-    C --> D[Feature Extraction - R78 Full / R10 Live]
-    D --> E[StandardScaler Transform]
-    D --> F[Deterministic Rule Engine - RFC 793/1122]
-    E --> G[XGBoost Production Champion / RF Challenger]
-    G --> H[Hybrid Decision Arbitration]
-    F --> H
-    H --> I[Source Activity Tracker - 60s Sliding Window]
-    I --> J[TreeSHAP Local Explainability Engine]
-    I --> K[6D Causal State Builder]
-    K --> L[Dueling Deep Q-Network - 3 / 4 Actions]
-    L --> M[Deterministic Safety Gate - Invariant Shield]
-    M --> N[Advisory / Dry-Run Response Actuator]
-    J --> O[SOC Operations Console]
-    N --> O
-```
+<p align="center">
+  <img src="docs/assets/operational_architecture.png" alt="XRL-IDARS Approved Operational Architecture Flowchart" width="900" style="border-radius: 10px; box-shadow: 0 4px 24px rgba(0,0,0,0.45);">
+</p>
 
 ### Separation of Concerns:
 - **Detection Model (Perception):** Estimates binary threat posterior $P(\text{ATTACK}) \in [0, 1]$ using the XGBoost production champion (or Random Forest audit challenger).
