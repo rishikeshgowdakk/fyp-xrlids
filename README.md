@@ -48,8 +48,8 @@
 
 | Document | What it covers |
 |---|---|
-| [Full 79-Column ML Lifecycle](docs/ENTERPRISE_79COL_ML_LIFECYCLE.md) | Full-population (`R4` $\to$ `R78`, 79 columns) progressive ML training & evaluation |
-| [Practical Model Audit Report](docs/ENTERPRISE_79COL_AUDIT_REPORT.md) | 178-check independent forensic & code-level authenticity audit of all 32 trained models |
+| [Full 79-Column ML Lifecycle](docs/ENTERPRISE_ML_TRAINING_79COL_LIFECYCLE.md) | Full-population (`R4` $\to$ `R78`, 79 columns) progressive ML training & evaluation |
+| [Practical Model Audit Report](docs/AUDIT_REPORT_2026-11-01.md) | Independent forensic & code-level authenticity audit of all trained models |
 | [System Architecture](docs/architecture/SYSTEM_ARCHITECTURE.md) | Authoritative operational pipeline, data flows, and safety boundaries |
 | [Implementation Status](docs/IMPLEMENTATION_STATUS.md) | 21-component master status scorecard and verification evidence |
 | [Comprehensive Test Report](docs/TEST_REPORT.md) | Authoritative test suite progression and coverage |

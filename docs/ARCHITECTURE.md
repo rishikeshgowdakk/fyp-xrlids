@@ -1,7 +1,11 @@
 # XRL-IDARS — System Architecture & Design Specification
 
-**Document Version:** 2.0.0  
+**Document Version:** 2.1.0  
 **Project Title:** Explainable Reinforcement Learning-Based Network Intrusion Detection and Autonomous Response System (XRL-IDARS)  
+**Thematic Area:** Cybersecurity, Privacy & Digital Trust  
+**Institution:** JSS Academy of Technical Education, Bengaluru — Dept. of CSE  
+**Project Guide:** Dr. P. B. Mallikarjuna, Professor, Dept. of CSE  
+**Team Members:** Rishikesh Gowda K K (`1JS23CS136`), Sharanya M (`1JS23CS153`), Sudarshan (`1JS23CS173`), Suraj Rao G (`1JS23CS174`)  
 **Repository:** `/home/rishikesh/Desktop/fyp-xrlids`  
 **GitHub Repository:** `rishikeshgowdakk/fyp-xrlids`  
 **Authoritative Reference:** Final-Year Engineering Project Specification & Acceptance Standard  
@@ -24,17 +28,17 @@ XRL-IDARS addresses these challenges by unifying deterministic rule detection, e
 ## 2. Primary and Supporting Objectives
 
 ### Primary Objective
-Deliver a verified, measurable, and reproducible research prototype that combines deterministic rule checking, explainable Random Forest flow classification, and reinforcement-learning-driven response recommendations over live packet streams and held-out benchmark datasets—with zero ungrounded claims, zero fabricated feature attributions, and guaranteed non-mutation of host network firewall state.
+Deliver a verified, measurable, and reproducible research prototype that combines deterministic RFC 793/1122 rule checking, explainable **XGBoost Primary Production Champion** (and **Random Forest Audit Challenger**) flow classification, **TreeSHAP** local explainability, and **6D Causal Dueling Double-DQN** response recommendations over live packet streams and held-out benchmark datasets—with zero ungrounded claims, zero fabricated feature attributions, and guaranteed non-mutation of host network firewall state.
 
 ### Supporting Objectives
-1. **Reliable Bidirectional Flow Assembly:** Construct bidirectional network flows from raw packet streams according to a strict completion policy (TCP FIN/RST termination or 120.0s idle timeout) and extract canonical 10-feature R10 and 4-feature R4 contracts.
+1. **Reliable Bidirectional Flow Assembly:** Construct bidirectional network flows from raw packet streams according to a strict completion policy (TCP FIN/RST termination or 120.0s idle timeout) and extract canonical 78-feature `R78`, 10-feature `R10`, and 4-feature `R4` contracts.
 2. **Deterministic Security Policy Enforcement:** Execute fast, deterministic rule checks for RFC protocol violations (SYN+FIN, Xmas, NULL), volumetric flood bursts, port scan probes, and spoofed reserved IP addresses independently of ML model weights.
-3. **Verified Random Forest Live Detection:** Establish Random Forest as the primary operational ML detector on live flow features, verifying model-preprocessor compatibility and probability calibration.
-4. **Genuine Local Explainability:** Provide exact TreeSHAP feature attributions on Random Forest predictions using genuine model trees and actual input vectors, explicitly rejecting fabricated attributions or canned ranking substitutions.
-5. **Empirically Evaluated Response Policy:** Formulate autonomous incident response as a Markov Decision Process (MDP) and evaluate Deep Q-Network (DQN) recommendations against established baseline policies on identical held-out benchmark test sets.
-6. **Sole Operational Detector & Offline Experimental Baselines:** Establish Random Forest as the sole operational ML detector on live flow features (synchronous fast path, latency $< 0.8\,\text{ms}$). The operational pipeline contains exactly ONE operational ML classifier: Random Forest. The operational path strictly excludes LSTM inference, RF-LSTM fusion, and XGBoost inference.
-7. **Explicit Preservation of LSTM and Fusion Research Benchmarks:** Preserve the existing pretrained LSTM model, RF–LSTM fusion implementation, checkpoints, experiment results and evaluation scripts. Use them exclusively for offline research benchmarking and comparison. The research dashboard may display RF, LSTM and fusion metrics, including latency comparisons. They must never be invoked by the operational live detection pipeline. Do not retrain or replace these models unless a specific reproducibility issue requires it and approval is obtained.
-8. **Transparent Dashboard & Honest Mode Distinctions:** Clearly distinguish LIVE, PCAP, SAMPLE and RESEARCH modes. Research benchmark results must never be presented as live detection results. Sample data must never be represented as actual network traffic. The SOC Operations Console (`dashboard/demo.html` / `dashboard/server.py`) serves as the primary operational command center on port 8000.
+3. **Verified XGBoost Champion & RF Challenger Detection:** Establish **XGBoost (`models/xgboost/`)** as the primary production champion detector (`99.89%` accuracy on CIC-IDS2017 `R78`, `98.97%` on CSE-CIC-IDS2018 `R78`, `98.30%` on live `R10`) paired with **Random Forest (`models/rf/`)** as the audit challenger, verifying model-preprocessor compatibility.
+4. **Genuine Local Explainability:** Provide exact **TreeSHAP** feature attributions (`< 1.6 ms`) on tree-ensemble predictions using genuine model trees and actual input vectors, explicitly rejecting fabricated attributions or canned ranking substitutions.
+5. **Empirically Evaluated Response Policy:** Formulate autonomous incident response as a Markov Decision Process (MDP) over a 6D causal state vector and evaluate **Dueling Double-DQN** recommendations (`98.54%` L1 alert auto-resolution) against established baseline policies on identical held-out benchmark test sets.
+6. **Decommissioned Legacy Sequence Fusion:** Legacy LSTM and convex score-fusion paths are retired from the active operational pipeline due to zero sequential order gain on tabular flow exports and cold-start window blindness (`K=5`), while preserving historical checkpoints for offline comparative benchmarking.
+7. **Explicit Preservation of Offline Research Benchmarks:** Preserve historical LSTM and RF–LSTM fusion experiment results and evaluation scripts strictly for offline research comparison. They are never invoked by the operational live detection pipeline.
+8. **Transparent Dashboard & Honest Mode Distinctions:** Clearly distinguish LIVE, PCAP, SAMPLE and RESEARCH modes. Research benchmark results must never be presented as live detection results. Sample data must never be represented as actual network traffic. The **SOC Operations Console** (`dashboard/demo.html` / `dashboard/server.py`) serves as the primary operational command center on port 8000.
 
 ---
 
@@ -59,26 +63,26 @@ Deliver a verified, measurable, and reproducible research prototype that combine
 
 ---
 
-## 4. Approved Target Architecture Diagram (RF Operational Detection & Advisory Response)
+## 4. Approved Target Architecture Diagram (XGBoost Champion, TreeSHAP & 6D Dueling DQN)
 
 ```mermaid
 flowchart TD
     subgraph INGESTION["1. Network Ingestion Layer"]
-        A1["Traffic Source: Live Interface / PCAP Replay / Netns Lab"] --> A2["PacketCaptureService\n(Bounded Queue: 10,000 pkts)"]
+        A1["Traffic Source: Live Interface (wlo1) / PCAP Replay / Netns Lab"] --> A2["PacketCaptureService\n(Bounded Queue: 10,000 pkts)"]
         A2 --> A3["LiveFlowBuilder\n(Canonical 5-Tuple, D-006 Policy: FIN/RST or 120s Idle / 1800s Max)"]
     end
 
-    A3 -->|"Completed Flow (R10 Vector)"| DETECT["2. Detection Event Layer"]
+    A3 -->|"Completed Flow (R78 Full / R10 Live Vector)"| DETECT["2. Hybrid Detection Event Layer"]
 
-    subgraph FAST["Sole Operational ML Detector: Random Forest (Synchronous, Latency < 0.8 ms)"]
+    subgraph FAST["Primary Production Champion: XGBoost & RF Audit Challenger (< 1.6 ms)"]
         direction TB
-        F1["Canonical R10 Normalization\n(StandardScaler loaded from preprocessor.joblib)"] --> F2["Random Forest Classifier\n(P_RF flow attack probability in < 0.8 ms)"]
-        F2 --> F3["Actionable Flow Alert\n(Independent Detection Event)"]
+        F1["Canonical Feature Normalization\n(StandardScaler loaded from preprocessor.joblib)"] --> F2["XGBoost Production Champion / RF Challenger\n(Flow Attack Probability in < 1.6 ms)"]
+        F2 --> F3["Actionable Flow Alert\n(Hybrid Detection Arbitration)"]
     end
 
     subgraph RULES["Deterministic Protocol Rule Engine (Microsecond Latency)"]
         direction TB
-        R_RULE["5 RFC Invariant Checks\n(RULE-TCP-INVALID-FLAGS, RULE-SYN-FLOOD, etc.)"] --> R_EV["Rule Match Event"]
+        R_RULE["RFC 793/1122 Invariant Checks\n(RULE-TCP-INVALID-FLAGS, RULE-SYN-FLOOD, RULE-PORT-SCAN, RULE-ICMP-FLOOD)"] --> R_EV["Rule Match Event"]
     end
 
     DETECT --> FAST
@@ -86,16 +90,16 @@ flowchart TD
 
     subgraph ADVISORY["3. Autonomous Advisory Response & Explainability Layer"]
         direction TB
-        F3 --> R1["TreeSHAP Engine\n(Exact Local Attributions on RF Decision Trees)"]
+        F3 --> R1["TreeSHAP Engine\n(Exact Local Log-Odds Attributions in < 1.6 ms)"]
         F3 & R_EV --> R2["Host Risk State Aggregator\n(6D Causal State Vector s_t: S_t, Delta S_t, N_alert, a_t-1, c_t, v_t)"]
-        R2 --> R3["Dueling DQN Policy\n(Action Q-Value Estimation on 6D Causal State)"]
-        R3 --> R4["Deterministic Safety Gate\n(Rate Limit, Cooldown, Blast Radius, Critical Host Allowlist)"]
-        R4 --> R5["Advisory Response Action\n(ZERO Host Network Mutations, Dry-Run by Default)"]
+        R2 --> R3["6D Causal Dueling Double-DQN Policy\n(Action Q-Value Estimation: ALLOW / ALERT / RATE_LIMIT / ISOLATE)"]
+        R3 --> R4["Deterministic Safety Gate\n(Rate Limit, Cooldown, <=5% Blast Radius, Critical Host Allowlist)"]
+        R4 --> R5["Advisory / Isolated Lab Firewall Action\n(ZERO Host Network Mutations, 1-Click Rollback)"]
     end
 
     subgraph UI["4. Presentation & Telemetry Layer"]
         F3 & R_EV & R1 & R5 --> D1["SOC Operations Console (Port 8000)\n(`dashboard/demo.html` · `dashboard/server.py`)"]
-        D1 --> D2["Browser UI (Live Ingestion / Audit / SHAP / Response / Telemetry)"]
+        D1 --> D2["Browser UI (Live Ingestion / Audit / SHAP / Response / WiFi Devices)"]
     end
 
     style FAST fill:#f8fafc,stroke:#2563eb,stroke-width:2px
@@ -104,7 +108,7 @@ flowchart TD
 ```
 
 > [!IMPORTANT]
-> **Sole Operational ML Detector Invariant**: Exactly ONE operational ML classifier runs in the active live pipeline: **Random Forest**. The operational path strictly excludes LSTM inference, RF-LSTM score fusion, and XGBoost inference. Temporal LSTM and score fusion are strictly offline research benchmarks evaluated for comparative scientific inquiry.
+> **Production Champion & Decoupled Response Invariant**: **XGBoost (`models/xgboost/`)** is the Primary Production Champion (`99.89%` accuracy on CIC-IDS2017 `R78`, `98.97%` on CSE-CIC-IDS2018 `R78`, `98.30%` on live `R10`), with **Random Forest (`models/rf/`)** retained as the Audit Challenger. Temporal LSTM and score fusion are retired from live operations and preserved strictly as offline historical benchmarks.
 
 ---
 
@@ -112,22 +116,21 @@ flowchart TD
 
 The approved operational architecture is:
 
-**Scapy → Canonical FlowEngine → R10 Feature Extraction → StandardScaler → Random Forest → Security Event → TreeSHAP Explanation → Dueling DQN → Deterministic Safety Gate → Advisory/Dry-run Response Actuator → SOC Operations Console.**
+**Scapy → Canonical FlowEngine → R78/R10 Feature Extraction → StandardScaler → XGBoost Champion / RF Challenger + RFC Rule Engine → Security Event → TreeSHAP Explanation → 6D Dueling DQN → Deterministic Safety Gate → Advisory / Lab Firewall Actuator → SOC Operations Console.**
 
-RF performs intrusion classification. DQN performs response recommendation. These are separate responsibilities. Do not combine their outputs into a new intrusion classifier.
+XGBoost/RF performs intrusion classification. DQN performs response recommendation. These are separate responsibilities. Do not combine their outputs into a new intrusion classifier.
 
 | Component | Module Path | Primary Responsibility | Architectural Invariant |
 |---|---|---|---|
 | **Packet Parser** | `src/xrlids/demo/pcap.py` | Extracts timestamps, endpoints, protocols, and raw TCP flags from wire or PCAP frames. | Pure Python, zero native C-dependencies, handles VLAN 802.1Q tags. |
 | **Flow Builder** | `src/xrlids/demo/flow.py` | Canonicalizes bidirectional 5-tuples and tracks packet lengths, byte volumes, and TCP control flags. | Closes flow on FIN/RST, 120.0s idle expiry, or 1800.0s max lifetime; canonical lexicographical 5-tuple key ($A < B$); population standard deviation ($\text{ddof}=0$) (D-006 policy). |
-| **Rule Engine** | `src/xrlids/rules/engine.py` | Evaluates deterministic security rules against completed flows or feature dictionaries. | 100% deterministic; zero ML weights; never mutates RF probabilities. |
-| **Random Forest Detector** | `src/xrlids/models/random_forest.py` | Sole operational ML detector computing flow attack probabilities. | Model features and preprocessor must match verified training provenance. |
-| **Explainability Engine** | `src/xrlids/explainability/` | Computes TreeSHAP feature attributions on Random Forest predictions. | Explains actual input vector using loaded RF tree structure; no canned values. |
-| **Dueling DQN Agent** | `src/xrlids/response/dqn.py` | Maps incident state vectors to cost-optimal defensive action recommendations. | Trained with experience replay and target networks; outputs Q-values. |
-| **Deterministic Safety Gate** | `src/xrlids/enforcement/gate.py` | Enforces cooldown periods, blast-radius restrictions, and operational preconditions. | Fails closed; enforces advisory dry-run unless cryptographic tokens present. |
-| **Live Lab Monitor** | `src/xrlids/demo/live_lab.py` | Glues capture, flow construction, rule checking, ML inference, and alert queuing. | Pure userland observational stream; zero host socket or firewall mutations. |
-| **Operational Command Center** | `dashboard/streamlit_app.py` | Primary operational dashboard across 8 dedicated modules (8501). | Full live sniffing, replay, TreeSHAP, rules, tracking, response policy, and telemetry. |
-| **Dashboard Server** | `dashboard/server.py` | Pure-Python HTTP server exposing REST APIs and static demo assets (8000). | Supplementary interface; rebind-safe; separates sample, replay, and benchmark streams. |
+| **Rule Engine** | `src/xrlids/rules/engine.py` | Evaluates deterministic security rules against completed flows or feature dictionaries. | 100% deterministic; zero ML weights; never mutates ML probabilities. |
+| **XGBoost & RF Detectors** | `models/xgboost/` · `src/xrlids/models/random_forest.py` | Primary XGBoost production champion (`< 1.6 ms`) and Random Forest audit challenger computing flow attack probabilities. | Model features and preprocessor must match verified training provenance. |
+| **Explainability Engine** | `src/xrlids/explainability/` | Computes exact local TreeSHAP feature attributions on tree-ensemble predictions. | Explains actual input vector using loaded tree structure; no canned values. |
+| **Dueling DQN Agent** | `src/xrlids/response/dqn.py` | Maps 6D causal incident state vectors to cost-optimal defensive action recommendations (`98.54%` L1 auto-resolution). | Trained with experience replay and target networks; outputs Q-values. |
+| **Deterministic Safety Gate** | `src/xrlids/enforcement/gate.py` | Enforces cooldown periods, $\le 5\%$ blast-radius restrictions, and critical gateway/DNS exemptions. | Fails closed; enforces advisory dry-run on host and 1-click rollback in isolated lab. |
+| **Live Lab Monitor** | `src/xrlids/demo/live_lab.py` | Glues capture, flow construction, rule checking, ML inference, and alert queuing. | Pure userland observational stream on host; isolated `10.200.1.0/24` lab actuation. |
+| **SOC Operations Console** | `dashboard/demo.html` · `dashboard/server.py` | Primary real-time SOC operational command center on port 8000. | Full live sniffing (`wlo1`), Scapy attack lab, PCAP replay, 4-Point SOC Decision Card, TreeSHAP, DQN & Safety Shield, firewall ping probe/rollback, and WiFi device discovery. |
 
 ---
 
@@ -220,7 +223,7 @@ Each sequence step $k$ contains the 10 canonical R10 features plus the inter-flo
 
 > [!IMPORTANT]
 > **Real End-to-End Integration Requirement:**
-> Run at least one complete integrated demonstration where captured or replayed traffic travels through the actual operational pipeline. Verify that the resulting RF prediction, TreeSHAP explanation, DQN recommendation, safety decision and response record are associated with the same security event and visible in Streamlit. Unit tests alone do not satisfy this criterion.
+> Run at least one complete integrated demonstration where captured or replayed traffic travels through the actual operational pipeline. Verify that the resulting XGBoost/RF prediction, TreeSHAP explanation, DQN recommendation, safety decision and response record are associated with the same security event and visible in the SOC Operations Console (`http://127.0.0.1:8000`). Unit tests alone do not satisfy this criterion.
 
 ```mermaid
 stateDiagram-v2

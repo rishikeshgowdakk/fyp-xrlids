@@ -176,7 +176,7 @@ def build_poster():
         ("Autonomous Network Security • Explainable AI • Deep Q-Learning", True, Pt(8.5), CRIMSON_RED),
         ("• Project Group: 43   |   Lab: A 204   |   Academic Year: 2025–2026", True, Pt(8), TEXT_DARK),
         ("• Thematic Area: Cybersecurity, Privacy & Digital Trust", False, Pt(8), TEXT_DARK),
-        ("• Operational Core: Random Forest (Sole Live ML Detector) + TreeSHAP (<2.5 ms) + Dueling DQN [4 Actions] + Deterministic Safety Gate", False, Pt(7.5), TEXT_MUTED),
+        ("• Operational Core: XGBoost Champion (99.89% Acc) + RFC Rules + TreeSHAP (<1.6 ms) + 6D Dueling DQN [4 Actions] + Deterministic Safety Shield", False, Pt(7.5), TEXT_MUTED),
         ("• Live Interface: Real-Time SOC Operations Console (Port :8000)", True, Pt(8), NAVY_BLUE)
     ]
     for text, bold, sz, col in sub_items:

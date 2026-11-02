@@ -14,12 +14,13 @@ authors:
   - family-names: "Rao G"
     given-names: "Suraj"
 abstract: >-
-  XRL-IDARS is an open-source research framework for network-flow intrusion detection and
-  controlled autonomous response. It couples tabular and temporal machine learning detection
-  (Random Forest and LSTM score fusion) with TreeSHAP feature attributions, context-aware
-  reinforcement learning response policies (Dueling DQN), and deterministic safety constraints
-  with atomic transaction rollback to prevent self-inflicted denial-of-service and unauthorized
-  network mutations.
+  XRL-IDARS is an open-source research prototype for network-flow intrusion detection and
+  controlled autonomous response. It unifies high-throughput gradient-boosted and ensemble tree
+  detection (XGBoost Primary Production Champion and Random Forest Audit Challenger paired with
+  deterministic RFC 793/1122 protocol rules), real-time local TreeSHAP feature attributions,
+  context-aware reinforcement learning response policies (6D Causal Dueling Double-DQN), and a
+  deterministic safety shield with atomic firewall rollback to prevent self-inflicted denial-of-service
+  and unauthorized network mutations.
 keywords:
   - intrusion-detection
   - network-security

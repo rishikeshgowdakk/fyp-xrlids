@@ -7,7 +7,7 @@
 
 XRL-IDARS provides a single, high-performance operational server (`dashboard/server.py`) serving the unified real-time defense console on port 8000:
 
-- **🛡️ SOC Operations Console (`/`)**: Real-time high-throughput intrusion detection and autonomous response interface. Directly connects to Scapy packet capture, canonical flow assembly, sub-millisecond Random Forest perception, exact local TreeSHAP attribution, causal Dueling DQN policy evaluation, deterministic safety-gated firewall isolation, and headline benchmark baseline tracking.
+- **🛡️ SOC Operations Console (`/`)**: Real-time high-throughput intrusion detection and autonomous response interface. Directly connects to Scapy packet capture, canonical flow assembly, sub-millisecond XGBoost Production Champion & Random Forest Challenger perception, deterministic RFC 793/1122 protocol rules, exact local TreeSHAP attribution, 6D causal Dueling DQN policy evaluation, deterministic safety-gated firewall isolation, and headline benchmark baseline tracking.
 
 ---
 
@@ -99,11 +99,11 @@ Dedicated to live packet inspection, pure-Python streaming replay, and in-memory
 
 ### ⚡ Live Demonstration & Exhibition Page (`/demo.html`)
 Designed for live exhibition visitors and demonstrations to present a clean, unfussy explanation of the system in 30 seconds without navigating complex statistical tables:
-1. **Interactive Pipeline Strip**: Packets → Features → Detector (RF+LSTM) → TreeSHAP → Action Gate with animated live stage transitions.
-2. **Four Clean Counters Only**: Replay sample counters for `Flows Analysed`, `Attacks Caught`, `Attacks Missed`, and `False Alarms`.
-3. **Flow Stream & "Why?" Card**: Real-time interactive timeline showing incoming flows. Clicking any flow reveals its confidence score, policy action (`ALLOW`, `ALERT`, `BLOCK`), and top 3 plain-English TreeSHAP factors.
-4. **Distinct Benchmark Strip**: Full held-out test set metrics (355,833 flows) clearly separated from the replay sample.
-5. **2-Minute Demonstration Scenario & Scorecard**: One-click bounded demonstration passing through normal baseline, port scans, DDoS floods, and DoS attacks, terminating in a clean evaluation scorecard modal.
+1. **Interactive Pipeline Strip**: Packets → Features → Hybrid Detector (XGBoost + RFC Rules) → TreeSHAP → 6D Dueling DQN & Safety Gate with interactive stage drawers.
+2. **Four Clean Counters Only**: Live counters for `Packets Captured`, `Flows Analysed`, `Threats Detected`, and `Active Alerts`.
+3. **Flow Stream & 4-Point SOC Decision Card**: Real-time interactive table showing incoming flows. Clicking any flow reveals its hybrid detection verdict, exact local TreeSHAP log-odds waterfall bars, 6D Dueling DQN action (`ALLOW`, `ALERT`, `RATE_LIMIT`, `ISOLATE`), and Deterministic Safety Shield status.
+4. **Distinct Benchmark Strip**: Full held-out test set metrics (`99.89%` CIC-IDS2017 R78 XGBoost, `98.97%` CSE-CIC-IDS2018 R78 XGBoost, `98.30%` Live Wire R10, `98.54%` DQN L1 Auto-Resolution) clearly separated from live traffic.
+5. **Calibrated Scapy Scenarios & Active Firewall Probe**: One-click Scapy attack simulation (Normal HTTP/Ping, Port Scan, TCP SYN Flood, ICMP Flood) with live ICMP reachability probe and 1-click firewall rollback.
 
 ---
 
@@ -122,14 +122,13 @@ python dashboard/server.py 8000
 ---
 
 ## 🛡️ Core Capabilities:
-1. **Live Wire & PCAP Ingestion**: Scapy socket capture and active canonical 5-tuple flow assembler.
-2. **Sub-Millisecond Perception**: Canonical $R_{10}$ 10-moment Random Forest classifier.
-3. **Deterministic Rule Shield**: RFC 793/1122 protocol rule catalog and hybrid risk arbitration.
-4. **Exact TreeSHAP Attribution**: Local waterfall feature attributions for every flagged flow.
-5. **Causal Autonomous Response**: 6D state space Dueling Deep Q-Network policy.
-6. **Deterministic Safety Shield**: Gateway protection, 5% blast radius cap, and oscillation cooldown.
-7. **Lab Firewall Actuation**: Non-disruptive, auto-expiring host/container iptables enforcement.
-7. `07_Response_Policy.py`: 6D causal state inputs, Dueling DQN Q-value bar charts, and Deterministic Safety Gate verification.
-8. `08_System_Telemetry.py`: End-to-end latency waterfall chart, searchable JSON audit trail, and export facilities.
+1. **Live Wire & PCAP Ingestion**: Scapy socket capture (`wlo1` / isolated lab `veth`) and active canonical 5-tuple flow assembler.
+2. **Sub-Millisecond Hybrid Perception**: XGBoost Primary Production Champion (`R78` / `R10`) paired with Random Forest Audit Challenger.
+3. **Deterministic Rule Shield**: RFC 793/1122 protocol rule catalog (`RULE-SYN-FLOOD`, `RULE-PORT-SCAN`, `RULE-ICMP-FLOOD`) and hybrid risk arbitration.
+4. **Exact TreeSHAP Attribution**: Local log-odds waterfall feature attributions (`< 1.6 ms`) for every flagged flow.
+5. **Causal Autonomous Response**: 6D state space (`[S_t, ΔS_t, N_alert, a_{t-1}, c_t, v_t]`) Dueling Double-DQN policy (`98.54%` L1 alert auto-resolution).
+6. **Deterministic Safety Shield**: Critical gateway/DNS immunity, $\le 5\%$ subnet blast-radius cap, and 30s oscillation cooldown.
+7. **Lab Firewall Actuation & Rollback**: Non-disruptive, auto-expiring isolated lab firewall enforcement with live ICMP ping reachability probe and instant operator rollback.
+8. **Real-Time Telemetry & Passive WiFi Discovery**: Sub-2ms pipeline stage latency percentiles (`P50 = 1.24 ms`), chronological SOC audit timeline, and passive local WiFi device discovery.
 
 
