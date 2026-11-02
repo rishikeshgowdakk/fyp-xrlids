@@ -19,63 +19,9 @@ The **Explainable Reinforcement Learning-Based Intrusion Detection and Autonomou
 
 ## 2. High-Level System Architecture Diagram
 
-```mermaid
-flowchart TD
-    subgraph INGESTION["1. Network Ingestion Layer"]
-        NIC["Live Network Interface (AF_PACKET / Scapy wlo1)"] --> INGEST["Packet Ingestion Service"]
-        PCAP["Offline PCAP Replay File"] --> INGEST
-        SYNTH["Controlled Scapy Lab Traffic Generator (10.200.1.0/24)"] --> INGEST
-    end
-
-    subgraph FLOW_ENGINE["2. Flow Demarcation & Aggregation"]
-        INGEST --> DISSECT["Packet Dissection & Validation"]
-        DISSECT --> CANONICAL["Canonical 5-Tuple Key (A < B Ordering)"]
-        CANONICAL --> FLOW_TABLE["Bidirectional Flow Accumulator"]
-        FLOW_TABLE --> TIMEOUT{"Expiry Check (Idle / Max / FIN/RST)"}
-    end
-
-    subgraph FEATURE_LAYER["3. Feature Extraction & Scaling"]
-        TIMEOUT -->|Completed Flow| EXTRACT["R78 Full / R10 Live Feature Vectorizer"]
-        EXTRACT --> SCALER["StandardScaler Transform (Train-Fitted)"]
-    end
-
-    subgraph DETECTION_LAYER["4. Hybrid Intrusion Detection Layer (Operational)"]
-        SCALER --> XGB["XGBoost Production Champion (Primary) / RF Challenger"]
-        EXTRACT --> RULES["Deterministic RFC 793/1122 Rule Engine"]
-        XGB --> ARB{"Hybrid Decision Arbitration (XGBOOST / RULE / HYBRID)"}
-        RULES --> ARB
-        ARB -->|Benign| LOG_BENIGN["Log Benign Flow Event"]
-        ARB -->|Attack Alert| ALERT_GEN["Generate Security Alert Event"]
-    end
-
-    subgraph EXPLAINABILITY["5. Glass-Box Explainability Layer"]
-        ALERT_GEN --> TREESHAP["Exact Local TreeSHAP Explainer (< 1.6 ms)"]
-        TREESHAP --> SHAP_VALS["Per-Flow Log-Odds Feature Shapley Values"]
-        SHAP_VALS --> WATERFALL["4-Point SOC Card Waterfall Attribution"]
-    end
-
-    subgraph RESPONSE_LAYER["6. Autonomous Response & Safety Shield Layer"]
-        ALERT_GEN --> STATE_BUILDER["6D Causal State Builder (s_t = [S_t, ΔS_t, N_alert, a_t-1, c_t, v_t])"]
-        STATE_BUILDER --> DQN["6D Causal Dueling Double-DQN (ALLOW / ALERT / RATE_LIMIT / ISOLATE)"]
-        DQN --> SAFETY_GATE["Deterministic Safety Shield (Gateway Immunity, <=5% Blast Cap, 30s Cooldown)"]
-        SAFETY_GATE -->|Verified Action| ENFORCED["Enforced Advisory / Isolated Lab Firewall Action (1-Click Rollback)"]
-    end
-
-    subgraph PRESENTATION["7. SOC Operations Console (Port 8000)"]
-        LOG_BENIGN --> TELEMETRY["HTTP / JSON Telemetry & Audit Stream"]
-        WATERFALL --> TELEMETRY
-        ENFORCED --> TELEMETRY
-        TELEMETRY --> DASHBOARD["SOC Operations Console (dashboard/demo.html · dashboard/server.py)"]
-    end
-
-    classDef primary fill:#2563eb,stroke:#1d4ed8,stroke-width:2px,color:#fff;
-    classDef alert fill:#dc2626,stroke:#b91c1c,stroke-width:2px,color:#fff;
-    classDef safety fill:#16a34a,stroke:#15803d,stroke-width:2px,color:#fff;
-
-    class XGB,EXTRACT,INGEST primary;
-    class ALERT_GEN,ARB alert;
-    class SAFETY_GATE,ENFORCED safety;
-```
+<p align="center">
+  <img src="../assets/operational_architecture.png" alt="XRL-IDARS High-Level System Architecture Flowchart" width="900" style="border-radius: 10px; box-shadow: 0 4px 24px rgba(0,0,0,0.45);">
+</p>
 
 ---
 

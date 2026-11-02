@@ -24,25 +24,9 @@
 
 The XRL-IDARS system implements a 4-tier operational pipeline maintaining strict separation of concerns between intrusion perception, local interpretability, autonomous response recommendation, and deterministic safety shielding.
 
-```mermaid
-graph TD
-    A[Raw Network Wire Traffic / PCAP Trace Replay] --> B[Scapy Ingestion Engine]
-    B --> C[Canonical FlowEngine - Bidirectional 5-Tuple]
-    C --> D[Feature Extraction - Canonical R10 Schema]
-    D --> E[StandardScaler Normalization]
-    D --> F[Deterministic Rule Engine - 7 Security Rules]
-    E --> G[Random Forest Operational Classifier - models/rf/]
-    G --> H[Hybrid Decision Arbitration]
-    F --> H
-    H --> I[Source Activity Tracker - 60s Sliding Window]
-    I --> J[TreeSHAP Local Explainability - Lundberg & Lee]
-    I --> K[6D Causal State Builder]
-    K --> L[Dueling Deep Q-Network - models/dqn/]
-    L --> M[Deterministic Safety Gate - Invariant Shield]
-    M --> N[Advisory / Dry-Run Response Actuator]
-    J --> O[Streamlit Operational Command Center]
-    N --> O
-```
+<p align="center">
+  <img src="assets/operational_architecture.png" alt="XRL-IDARS Approved Operational Architecture Flowchart" width="900" style="border-radius: 10px; box-shadow: 0 4px 24px rgba(0,0,0,0.45);">
+</p>
 
 ### Architectural Separation of Concerns
 
