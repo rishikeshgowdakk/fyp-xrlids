@@ -138,6 +138,7 @@ def assemble() -> None:
 
     frames_to_extract = [
         (mid("scene1_intro"), OUT_DIR / "THUMBNAIL.png"),
+        (mid("scene1_intro"), OUT_DIR / "frame_scene1_title.png"),
         (mid("scene2_overview"), OUT_DIR / "frame_scene2_overview.png"),
         (mid("scene3_benign_sim"), OUT_DIR / "frame_scene3_benign.png"),
         (s_map["scene4_attack_eval"]["start"] + s_map["scene4_attack_eval"]["duration"] * 0.65, OUT_DIR / "frame_scene4_attack_eval.png"),

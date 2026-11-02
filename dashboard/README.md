@@ -1,5 +1,10 @@
 # XRL-IDARS Operational Command Center
 
+**Thematic Area:** Cybersecurity, Privacy & Digital Trust  
+**Institution:** JSS Academy of Technical Education, Bengaluru — Dept. of Computer Science & Engineering  
+**Project Guide:** Dr. P. B. Mallikarjuna, Professor, Dept. of CSE  
+**Team Members:** Rishikesh Gowda K K (`1JS23CS136`), Sharanya M (`1JS23CS153`), Sudarshan (`1JS23CS173`), Suraj Rao G (`1JS23CS174`)
+
 XRL-IDARS provides a single, high-performance operational server (`dashboard/server.py`) serving the unified real-time defense console on port 8000:
 
 - **🛡️ SOC Operations Console (`/`)**: Real-time high-throughput intrusion detection and autonomous response interface. Directly connects to Scapy packet capture, canonical flow assembly, sub-millisecond Random Forest perception, exact local TreeSHAP attribution, causal Dueling DQN policy evaluation, deterministic safety-gated firewall isolation, and headline benchmark baseline tracking.

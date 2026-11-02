@@ -8,6 +8,11 @@ repository-code: "https://github.com/rishikeshgowdakk/fyp-xrlids"
 authors:
   - family-names: "Gowda K K"
     given-names: "Rishikesh"
+  - family-names: "M"
+    given-names: "Sharanya"
+  - given-names: "Sudarshan"
+  - family-names: "Rao G"
+    given-names: "Suraj"
 abstract: >-
   XRL-IDARS is an open-source research framework for network-flow intrusion detection and
   controlled autonomous response. It couples tabular and temporal machine learning detection
