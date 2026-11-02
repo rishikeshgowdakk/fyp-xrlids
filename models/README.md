@@ -10,29 +10,47 @@ This directory contains the canonical trained model weights and artifact registr
 
 ```
 models/
-├── rf/                  # Random Forest classifiers (.joblib)
+├── xgboost/             # XGBoost Primary Production Champions (.json)
+│   ├── xgboost_cicids2017_r78.json       # Full 78-Feature Champion on CIC-IDS2017 (Test Acc: 99.89%, F1: 0.9970, FPR: 0.04%)
+│   ├── xgboost_cse_cic_ids2018_r78.json  # Full 78-Feature Champion on CSE-CIC-IDS2018 (Test Acc: 98.97%, F1: 0.9678, FPR: 0.02%)
+│   ├── xgboost_cicids2017.json           # Line-Rate R10 Champion on CIC-IDS2017 (Test Acc: 98.30%, F1: 0.9553, Latency: 1.17 ms)
+│   ├── xgboost_cse2018.json              # Line-Rate R10 Champion on CSE-CIC-IDS2018 (Test Acc: 95.02%, F1: 0.8383, Latency: 0.56 ms)
+│   └── xgboost_unswnb15.json             # Auxiliary R4 Reference on UNSW-NB15
+├── rf/                  # Random Forest Audit Challengers (.joblib)
+│   ├── random_forest_cicids2017_r78.joblib # Full 78-Feature Challenger on CIC-IDS2017 (Test Acc: 99.85%, F1: 0.9961)
+│   ├── random_forest_cse_cic_ids2018_r78.joblib # Full 78-Feature Challenger on CSE-CIC-IDS2018 (Test Acc: 98.64%, F1: 0.9581)
 │   ├── random_forest_cicids2017.joblib   # Trained on CIC-IDS2017 R10 (Test Acc: 0.9815, F1: 0.9512)
 │   ├── random_forest_cse2018.joblib      # Trained on CSE-CIC-IDS2018 R10 (Test Acc: 0.9723, F1: 0.8861)
-│   └── random_forest_unswnb15.joblib     # Trained on UNSW-NB15 R4 (Test Acc: 0.8590, F1: 0.8548)
-├── lstm/                # PyTorch LSTM temporal sequence models (.pt)
+│   ├── random_forest_unswnb15.joblib     # Trained on UNSW-NB15 R4 (Test Acc: 0.8590, F1: 0.8548)
+│   └── multiclass_rf_champion.joblib     # Multi-class attack family classifier
+├── dqn/                 # 6D Causal Dueling Deep Q-Networks (.pt)
+│   ├── dqn_4action_best.pt               # 4-Action response agent (ALLOW, ALERT, RATE_LIMIT, ISOLATE — 98.54% L1 Auto-Resolution)
+│   └── dqn_3action_best.pt               # 3-Action response agent (ALLOW, ALERT, RATE_LIMIT)
+├── lstm/                # Historical PyTorch LSTM sequence models (.pt — Offline Benchmark Only)
 │   ├── lstm_cicids2017.pt                # Trained on CIC-IDS2017 R10 (Test Acc: 0.9867, F1: 0.9633)
 │   ├── lstm_cse2018.pt                   # Trained on CSE-CIC-IDS2018 R10 (Test Acc: 0.9912, F1: 0.9603)
 │   └── lstm_unswnb15.pt                  # Trained on UNSW-NB15 R4 (Test Acc: 0.8683, F1: 0.8637)
-├── dqn/                 # Dueling Deep Q-Networks with Prioritized Replay (.pt)
-│   ├── dqn_4action_best.pt               # 4-Action response agent (ALLOW, ALERT, RATE_LIMIT, ISOLATE)
-│   └── dqn_3action_best.pt               # 3-Action response agent (ALLOW, ALERT, RATE_LIMIT)
-├── fusion/              # Score-level fusion configurations (.json)
-│   └── fusion_weights.json               # Score-level convex fusion (alpha tuned on validation; no probability calibration):
-│                                         #   Primary: CIC-IDS2017 (99.06%), CSE-CIC-IDS2018 (99.12%) -> 99.11% population-weighted mean
-│                                         #   Auxiliary: UNSW-NB15 (89.96%, alpha=0.60)
+├── fusion/              # Historical score-level fusion configurations (.json — Offline Benchmark Only)
+│   └── fusion_weights.json               # Score-level convex fusion (alpha tuned on validation; retired from live pipeline)
 └── registry/            # Machine-readable artifact registries
-    ├── model_manifest.json               # JSON registry with SHA-256 hashes and metadata
+    ├── model_manifest.json               # JSON registry with SHA-256 hashes and metadata (12 canonical models)
     └── registry.yaml                     # YAML registry conforming to FR-020
 ```
 
-## Headline Performance Summary (Aligned Test Sets)
+## Headline Performance Summary
 
-### Primary Flagship Dual-Benchmark (95%+ Target Exceeded Across 2.01M Test Flows)
+### 1. Promoted Production Champion (XGBoost `R78` Full 79-Column & `R10` Live Contracts)
+
+| Model | Dataset | Feature Contract | Test Accuracy | Test Precision | Test Recall | Test F1 | False Positive Rate | Single-Flow CPU Latency | Status |
+|:---|:---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| **XGBoost Champion** | **CIC-IDS2017** ($N=355,083$) | `R78` (78 feat) | **99.89%** | **99.83%** | 99.58% | **0.9970** | **0.04% (115 FP)** | **1.57 ms** | **PRIMARY CHAMPION** |
+| **XGBoost Champion** | **CSE-CIC-IDS2018** ($N=829,047$) | `R78` (78 feat) | **98.97%** | **99.88%** | 93.86% | **0.9678** | **0.02% (150 FP)** | **1.08 ms** | **PRIMARY CHAMPION** |
+| **XGBoost Line-Rate** | **CIC-IDS2017** ($N=355,083$) | `R10` (10 feat) | **98.30%** | 94.18% | 96.91% | **0.9553** | 1.40% | **1.17 ms** | **LIVE OPERATIONAL** |
+| **XGBoost Line-Rate** | **CSE-CIC-IDS2018** ($N=829,047$) | `R10` (10 feat) | **95.02%** | 95.73% | 74.56% | **0.8383** | **0.65%** | **0.56 ms** | **LIVE OPERATIONAL** |
+| **Random Forest Challenger** | **CIC-IDS2017** ($N=355,083$) | `R78` (78 feat) | 99.85% | 99.59% | 99.63% | 0.9961 | 0.10% (274 FP) | 28.00 ms | Audit Challenger |
+| **Random Forest Challenger** | **CSE-CIC-IDS2018** ($N=829,047$) | `R78` (78 feat) | 98.64% | 97.10% | 94.56% | 0.9581 | 0.54% (3,752 FP) | 26.22 ms | Audit Challenger |
+
+### 2. Historical Phase 1 `R10` Comparative Baselines (Aligned Test Sets)
 
 | Dataset | Feature Contract | Model Architecture | Test Accuracy | Test F1 Score | Test ROC-AUC | Test PR-AUC | Population |
 |:---|:---:|:---|:---:|:---:|:---:|:---:|---:|
