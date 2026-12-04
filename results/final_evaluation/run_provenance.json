@@ -17,6 +17,6 @@
     "Infiltration": 3,
     "Heartbleed": 1
   },
-  "evaluated_at": "2026-10-31T06:50:23.475106+00:00",
+  "evaluated_at": "2026-11-24T00:51:25.667621+00:00",
   "git_branch": "fix/final-engineering-correctness"
 }

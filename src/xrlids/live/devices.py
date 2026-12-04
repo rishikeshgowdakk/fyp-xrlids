@@ -20,10 +20,12 @@ stored.  The device table lives in memory for the dashboard session only.
 from __future__ import annotations
 
 import logging
+import os
 import re
 import socket
 import struct
 import subprocess
+import sys
 import threading
 import time
 from dataclasses import dataclass, field
@@ -61,10 +63,10 @@ _OUI_LOCK = threading.Lock()
 _OUI_CACHE: dict[str, str] | None = None
 
 _HOST_SOURCE_PRIORITY = {
+    "local interface": 10,
     "DHCP": 3,
     "mDNS": 2,
     "hosts file": 1,
-    "local interface": 1,
 }
 
 
@@ -193,14 +195,25 @@ def _read_command(args: list[str]) -> str:
 
 
 def _read_neighbour_table(interface: str) -> dict[str, dict[str, str]]:
-    """Read /proc/net/arp and `ip neigh` for neighbor information and kernel reachability states.
-
-    Returns a dict mapping IP -> {"mac": mac, "state": state}
-    where state is REACHABLE, STALE, DELAY, etc.
-    """
+    """Read neighbor ARP table across Linux (/proc/net/arp + ip neigh) and Windows (arp -a)."""
     entries: dict[str, dict[str, str]] = {}
 
-    # 1. Read /proc/net/arp (fast, direct procfs kernel table)
+    if sys.platform == "win32":
+        text = _read_command(["arp", "-a"])
+        for line in text.splitlines():
+            m = re.match(
+                r"^\s*(\d+\.\d+\.\d+\.\d+)\s+([0-9a-fA-F]{2}(?:-[0-9a-fA-F]{2}){5})\s+(\w+)",
+                line,
+            )
+            if m:
+                ip = m.group(1)
+                mac = m.group(2).replace("-", ":").lower()
+                kind = m.group(3).lower()
+                if _is_unicast_mac(mac) and _is_usable_ipv4(ip):
+                    entries[ip] = {"mac": mac, "state": "REACHABLE" if kind == "dynamic" else "STALE"}
+        return entries
+
+    # 1. Read /proc/net/arp (only complete 0x02 entries; skip incomplete/failed 0x00 rows)
     try:
         text = Path("/proc/net/arp").read_text(encoding="utf-8", errors="replace")
         for line in text.splitlines()[1:]:
@@ -212,8 +225,8 @@ def _read_neighbour_table(interface: str) -> dict[str, dict[str, str]]:
                         flag_val = int(flags, 16)
                     except ValueError:
                         flag_val = 0
-                    state = "REACHABLE" if (flag_val & 0x02) else "STALE"
-                    entries[ip] = {"mac": mac, "state": state}
+                    if flag_val & 0x02:
+                        entries[ip] = {"mac": mac, "state": "STALE"}
     except OSError:
         pass
 
@@ -223,6 +236,10 @@ def _read_neighbour_table(interface: str) -> dict[str, dict[str, str]]:
         cmd.extend(["dev", interface])
     text = _read_command(cmd)
     for line in text.splitlines():
+        failed_m = re.match(r"^(\d+\.\d+\.\d+\.\d+)\s+.*\b(FAILED|INCOMPLETE)\b", line)
+        if failed_m:
+            entries.pop(failed_m.group(1), None)
+            continue
         match = re.match(
             r"^(\d+\.\d+\.\d+\.\d+)\s+.*lladdr\s+([0-9a-fA-F:]{17})(?:\s+([A-Z]+))?",
             line,
@@ -300,6 +317,136 @@ class _Network:
     local_mac: str | None = None
     local_hostname: str | None = None
     broadcast_ip: str | None = None
+    subnet_cidr: str | None = None
+
+
+def _inspect_system_network(interface: str) -> dict[str, Any]:
+    """Gather current IP, subnet, gateway, SSID, and link status for an interface (Linux & Windows)."""
+    import ipaddress
+
+    if sys.platform == "win32":
+        local_ip = None
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+                s.connect(("8.8.8.8", 80))
+                local_ip = str(s.getsockname()[0])
+        except OSError:
+            pass
+        gateway_ip = None
+        ipcfg = _read_command(["ipconfig"])
+        gw_match = re.search(r"Default Gateway[^\r\n:]*:\s*(\d+\.\d+\.\d+\.\d+)", ipcfg)
+        if gw_match:
+            gateway_ip = gw_match.group(1)
+        ssid = bssid = None
+        wlan_txt = _read_command(["netsh", "wlan", "show", "interfaces"])
+        ssid_m = re.search(r"^\s*SSID\s*:\s*(.+?)\s*$", wlan_txt, re.MULTILINE)
+        if ssid_m:
+            ssid = _clean_name(ssid_m.group(1), strip_local=False)
+        bssid_m = re.search(r"^\s*BSSID\s*:\s*([0-9a-fA-F:]{17})", wlan_txt, re.MULTILINE)
+        if bssid_m:
+            bssid = bssid_m.group(1).lower()
+        arp = _read_arp_cache(interface)
+        gateway_mac = arp.get(gateway_ip or "") or bssid
+        subnet_cidr = None
+        broadcast_ip = None
+        if local_ip:
+            try:
+                net = ipaddress.ip_network(f"{local_ip}/24", strict=False)
+                subnet_cidr = str(net)
+                broadcast_ip = str(net.broadcast_address)
+            except Exception:
+                pass
+        return {
+            "interface": interface,
+            "local_mac": None,
+            "local_ip": local_ip,
+            "subnet_cidr": subnet_cidr,
+            "broadcast_ip": broadcast_ip,
+            "gateway_ip": gateway_ip,
+            "gateway_mac": gateway_mac,
+            "gateway_inferred": bool(gateway_mac and gateway_mac == bssid),
+            "ssid": ssid,
+            "bssid": bssid,
+            "signal_dbm": None,
+            "local_hostname": _clean_name(socket.gethostname(), strip_local=False),
+            "arp": arp,
+        }
+
+    local_mac = None
+    try:
+        local_mac = Path(f"/sys/class/net/{interface}/address").read_text(
+            encoding="utf-8"
+        ).strip().lower()
+    except OSError:
+        pass
+
+    local_ip = None
+    broadcast_ip = None
+    subnet_cidr = None
+    addr_text = _read_command(["ip", "-4", "-o", "addr", "show", "dev", interface])
+    match = re.search(r"\binet\s+(\d+\.\d+\.\d+\.\d+)/", addr_text)
+    if match:
+        local_ip = match.group(1)
+    cidr_match = re.search(r"\binet\s+(\d+\.\d+\.\d+\.\d+/\d+)", addr_text)
+    if cidr_match:
+        try:
+            net = ipaddress.ip_network(cidr_match.group(1), strict=False)
+            subnet_cidr = str(net)
+            broadcast_ip = str(net.broadcast_address)
+        except Exception:
+            pass
+    brd_match = re.search(r"\bbrd\s+(\d+\.\d+\.\d+\.\d+)", addr_text)
+    if brd_match:
+        broadcast_ip = brd_match.group(1)
+
+    gateway_ip = None
+    route_text = _read_command(["ip", "-4", "route", "show", "default", "dev", interface])
+    if not route_text:
+        route_text = _read_command(["ip", "-4", "route", "show", "default"])
+    match = re.search(r"\bvia\s+(\d+\.\d+\.\d+\.\d+)", route_text)
+    if match:
+        gateway_ip = match.group(1)
+
+    ssid = bssid = None
+    signal_dbm = None
+    iw_text = _read_command(["iw", "dev", interface, "link"])
+    match = re.search(r"Connected to\s+([0-9a-fA-F:]{17})", iw_text)
+    if match:
+        bssid = match.group(1).lower()
+    match = re.search(r"^\s*SSID:\s*(.+?)\s*$", iw_text, re.MULTILINE)
+    if match:
+        ssid = _clean_name(match.group(1), strip_local=False)
+    match = re.search(r"^\s*signal:\s*(-?\d+)\s*dBm", iw_text, re.MULTILINE)
+    if match:
+        try:
+            signal_dbm = int(match.group(1))
+        except ValueError:
+            signal_dbm = None
+
+    arp = _read_arp_cache(interface)
+    gateway_mac = arp.get(gateway_ip or "")
+    gateway_inferred = False
+    if gateway_mac is None and bssid:
+        gateway_mac = bssid
+        gateway_inferred = True
+
+    local_hostname = _clean_name(socket.gethostname(), strip_local=False)
+
+    return {
+        "interface": interface,
+        "local_mac": local_mac,
+        "local_ip": local_ip,
+        "subnet_cidr": subnet_cidr,
+        "broadcast_ip": broadcast_ip,
+        "gateway_ip": gateway_ip,
+        "gateway_mac": gateway_mac,
+        "gateway_inferred": gateway_inferred,
+        "ssid": ssid,
+        "bssid": bssid,
+        "signal_dbm": signal_dbm,
+        "local_hostname": local_hostname,
+        "arp": arp,
+    }
 
 
 class DeviceTracker:
@@ -324,9 +471,12 @@ class DeviceTracker:
         local_mac: str | None = None,
         local_hostname: str | None = None,
         broadcast_ip: str | None = None,
+        subnet_cidr: str | None = None,
         oui_path: str | Path | None = None,
+        auto_interface: bool = False,
     ) -> None:
         self.interface = interface
+        self._auto_interface = auto_interface
         self._lock = threading.RLock()
         self._devices: dict[str, _Device] = {}
         self._network = _Network(
@@ -341,6 +491,7 @@ class DeviceTracker:
             local_mac=local_mac.lower() if local_mac else None,
             local_hostname=local_hostname,
             broadcast_ip=broadcast_ip,
+            subnet_cidr=subnet_cidr,
         )
         self._oui = _load_oui(oui_path)
         self._infra_macs = {
@@ -358,12 +509,14 @@ class DeviceTracker:
         self._seed_known_devices()
 
         self._discovery_stop = threading.Event()
-        self._discovery_thread = threading.Thread(
-            target=self._continuous_discovery_worker,
-            daemon=True,
-            name="RealtimeDeviceDiscoveryDaemon",
-        )
-        self._discovery_thread.start()
+        self._discovery_thread: threading.Thread | None = None
+        if not os.environ.get("PYTEST_CURRENT_TEST"):
+            self._discovery_thread = threading.Thread(
+                target=self._continuous_discovery_worker,
+                daemon=True,
+                name="RealtimeDeviceDiscoveryDaemon",
+            )
+            self._discovery_thread.start()
 
     def _continuous_discovery_worker(self) -> None:
         """Continuously refresh ARP neighbors and scan LAN in background for instant UI updates."""
@@ -382,199 +535,225 @@ class DeviceTracker:
     @classmethod
     def from_system(cls, interface: str | None = None) -> "DeviceTracker":
         """Build a tracker seeded with read-only local system information."""
+        auto_iface = not bool(interface)
         if not interface:
-            route_text = _read_command(["ip", "route", "show", "default"])
-            match = re.search(r"\bdev\s+(\S+)", route_text)
-            interface = match.group(1) if match else "wlo1"
+            if sys.platform == "win32":
+                wlan_txt = _read_command(["netsh", "wlan", "show", "interfaces"])
+                nm = re.search(r"^\s*Name\s*:\s*(.+?)\s*$", wlan_txt, re.MULTILINE)
+                interface = nm.group(1).strip() if nm else "Wi-Fi"
+            else:
+                route_text = _read_command(["ip", "route", "show", "default"])
+                match = re.search(r"\bdev\s+(\S+)", route_text)
+                interface = match.group(1) if match else "wlo1"
 
-        if not re.match(r"^[A-Za-z0-9_.:-]+$", interface):
-            return cls(interface=interface)
+        if not re.match(r"^[A-Za-z0-9_.: -]+$", interface):
+            return cls(interface=interface, auto_interface=auto_iface)
 
-        local_mac = None
-        try:
-            local_mac = Path(f"/sys/class/net/{interface}/address").read_text(
-                encoding="utf-8"
-            ).strip().lower()
-        except OSError:
-            pass
-
-        local_ip = None
-        broadcast_ip = None
-        addr_text = _read_command(["ip", "-4", "-o", "addr", "show", "dev", interface])
-        match = re.search(r"\binet\s+(\d+\.\d+\.\d+\.\d+)/", addr_text)
-        if match:
-            local_ip = match.group(1)
-        brd_match = re.search(r"\bbrd\s+(\d+\.\d+\.\d+\.\d+)", addr_text)
-        if brd_match:
-            broadcast_ip = brd_match.group(1)
-        elif match:
-            cidr_match = re.search(r"\binet\s+(\d+\.\d+\.\d+\.\d+/\d+)", addr_text)
-            if cidr_match:
-                try:
-                    import ipaddress
-                    net = ipaddress.ip_network(cidr_match.group(1), strict=False)
-                    broadcast_ip = str(net.broadcast_address)
-                except Exception:
-                    pass
-
-        gateway_ip = None
-        # Restrict the default-route lookup to this interface; a VPN or a second
-        # NIC may own another default route.
-        route_text = _read_command(["ip", "route", "show", "default", "dev", interface])
-        match = re.search(r"\bvia\s+(\d+\.\d+\.\d+\.\d+)", route_text)
-        if match:
-            gateway_ip = match.group(1)
-
-        ssid = bssid = None
-        signal_dbm = None
-        iw_text = _read_command(["iw", "dev", interface, "link"])
-        match = re.search(r"Connected to\s+([0-9a-fA-F:]{17})", iw_text)
-        if match:
-            bssid = match.group(1).lower()
-        match = re.search(r"^\s*SSID:\s*(.+?)\s*$", iw_text, re.MULTILINE)
-        if match:
-            ssid = _clean_name(match.group(1), strip_local=False)
-        match = re.search(r"^\s*signal:\s*(-?\d+)\s*dBm", iw_text, re.MULTILINE)
-        if match:
-            try:
-                signal_dbm = int(match.group(1))
-            except ValueError:
-                signal_dbm = None
-
-        arp = _read_arp_cache(interface)
-        gateway_mac = arp.get(gateway_ip or "")
-        gateway_inferred = False
-        if gateway_mac is None and bssid:
-            # Fall back to the AP radio MAC only when the LAN-side gateway MAC
-            # is not in the neighbour cache (e.g. a freshly started session).
-            gateway_mac = bssid
-            gateway_inferred = True
-
+        info = _inspect_system_network(interface)
         tracker = cls(
             interface=interface,
-            ssid=ssid,
-            bssid=bssid,
-            signal_dbm=signal_dbm,
-            gateway_ip=gateway_ip,
-            gateway_mac=gateway_mac,
-            gateway_inferred=gateway_inferred,
-            local_ip=local_ip,
-            local_mac=local_mac,
-            local_hostname=_clean_name(socket.gethostname(), strip_local=False),
-            broadcast_ip=broadcast_ip,
+            ssid=info["ssid"],
+            bssid=info["bssid"],
+            signal_dbm=info["signal_dbm"],
+            gateway_ip=info["gateway_ip"],
+            gateway_mac=info["gateway_mac"],
+            gateway_inferred=info["gateway_inferred"],
+            local_ip=info["local_ip"],
+            local_mac=info["local_mac"],
+            local_hostname=info["local_hostname"],
+            broadcast_ip=info["broadcast_ip"],
+            subnet_cidr=info["subnet_cidr"],
+            auto_interface=auto_iface,
         )
-        tracker._seed_neighbours(arp)
+        tracker._seed_neighbours(info["arp"])
         return tracker
 
     # ------------------------------------------------------------ dynamic inventory refresh
+    def refresh_network(self) -> bool:
+        """Dynamically detect network changes (e.g. switching WiFi router/hotspot/Ethernet) and prune stale devices."""
+        import ipaddress
+
+        # Re-detect active default-route interface when tracking dynamically (e.g. Wi-Fi <-> Ethernet/hotspot)
+        active_iface = self.interface
+        if getattr(self, "_auto_interface", False):
+            try:
+                if sys.platform == "win32":
+                    wlan_txt = _read_command(["netsh", "wlan", "show", "interfaces"])
+                    nm = re.search(r"^\s*Name\s*:\s*(.+?)\s*$", wlan_txt, re.MULTILINE)
+                    if nm:
+                        active_iface = nm.group(1).strip()
+                else:
+                    route_text = _read_command(["ip", "route", "show", "default"])
+                    match = re.search(r"\bdev\s+(\S+)", route_text)
+                    if match and match.group(1) != "lo":
+                        active_iface = match.group(1)
+            except Exception:
+                pass
+
+        info = _inspect_system_network(active_iface)
+        with self._lock:
+            old_net = self._network
+            changed = bool(
+                (active_iface and active_iface != self.interface)
+                or (info["ssid"] and info["ssid"] != old_net.ssid)
+                or (info["bssid"] and info["bssid"] != old_net.bssid)
+                or (info["gateway_ip"] and info["gateway_ip"] != old_net.gateway_ip)
+                or (info["gateway_mac"] and info["gateway_mac"] != old_net.gateway_mac)
+                or (info["local_ip"] and info["local_ip"] != old_net.local_ip)
+                or (info["subnet_cidr"] and info["subnet_cidr"] != old_net.subnet_cidr)
+            )
+
+            self.interface = active_iface
+            old_net.interface = active_iface
+            old_net.ssid = info["ssid"]
+            old_net.bssid = info["bssid"]
+            old_net.signal_dbm = info["signal_dbm"]
+            if info["gateway_ip"]:
+                old_net.gateway_ip = info["gateway_ip"]
+            if info["gateway_mac"]:
+                old_net.gateway_mac = info["gateway_mac"]
+                old_net.gateway_inferred = info["gateway_inferred"]
+            if info["local_ip"]:
+                old_net.local_ip = info["local_ip"]
+            if info["local_mac"]:
+                old_net.local_mac = info["local_mac"]
+            if info["broadcast_ip"]:
+                old_net.broadcast_ip = info["broadcast_ip"]
+            if info["subnet_cidr"]:
+                old_net.subnet_cidr = info["subnet_cidr"]
+
+            # If user switched Wi-Fi routers / hotspots / subnets, clear old router's devices completely
+            if changed:
+                self._devices.clear()
+
+            self._infra_macs = {
+                mac for mac in (old_net.gateway_mac, old_net.bssid) if mac
+            }
+            self._hidden_macs = (
+                {old_net.bssid}
+                if old_net.bssid and old_net.bssid != old_net.gateway_mac
+                else set()
+            )
+
+            curr_subnet = None
+            if old_net.subnet_cidr:
+                try:
+                    curr_subnet = ipaddress.ip_network(old_net.subnet_cidr, strict=False)
+                except Exception:
+                    pass
+            elif old_net.local_ip:
+                try:
+                    curr_subnet = ipaddress.ip_network(f"{old_net.local_ip}/24", strict=False)
+                except Exception:
+                    pass
+
+            # Prune devices that do not belong to the current active subnet
+            if curr_subnet is not None:
+                stale_macs = []
+                for mac, dev in self._devices.items():
+                    if dev.is_local and dev.ip == old_net.local_ip:
+                        continue
+                    if dev.ip:
+                        try:
+                            if ipaddress.ip_address(dev.ip) not in curr_subnet:
+                                stale_macs.append(mac)
+                        except Exception:
+                            stale_macs.append(mac)
+                for mac in stale_macs:
+                    self._devices.pop(mac, None)
+
+            # Synchronize roles (gateway / local host) for all remaining devices
+            for dev in self._devices.values():
+                dev.is_gateway = bool(
+                    (dev.ip and dev.ip == old_net.gateway_ip)
+                    or (old_net.gateway_mac and dev.mac == old_net.gateway_mac)
+                )
+                dev.is_local = bool(
+                    (dev.ip and dev.ip == old_net.local_ip)
+                    or (old_net.local_mac and dev.mac == old_net.local_mac)
+                )
+
+            # Re-seed local host and gateway
+            self._seed_known_devices()
+
+            return changed
+
     def refresh_neighbours(self, force: bool = False, probe: bool = False) -> None:
         """Dynamically refresh device inventory from the Linux kernel neighbour cache."""
+        import ipaddress
+
         now = time.time()
         with self._lock:
             if not force and (now - self._last_refresh_ts) < 1.5:
                 return
             self._last_refresh_ts = now
 
+        # Always check and refresh network link status/SSID
+        self.refresh_network()
+
         neighbours = _read_neighbour_table(self.interface)
         hosts = _read_hosts_file()
 
+        curr_subnet = None
+        if self._network.subnet_cidr:
+            try:
+                curr_subnet = ipaddress.ip_network(self._network.subnet_cidr, strict=False)
+            except Exception:
+                pass
+        elif self._network.local_ip:
+            try:
+                curr_subnet = ipaddress.ip_network(f"{self._network.local_ip}/24", strict=False)
+            except Exception:
+                pass
+
         with self._lock:
             for ip, info in neighbours.items():
+                if curr_subnet is not None:
+                    try:
+                        if ipaddress.ip_address(ip) not in curr_subnet:
+                            continue  # Ignore stale neighbour from previous WiFi network
+                    except Exception:
+                        continue
+
                 mac = info["mac"]
                 state = info.get("state", "STALE")
                 if mac in self._hidden_macs:
                     continue
 
                 is_reachable = state in ("REACHABLE", "DELAY")
-                evidence_tag = f"neighbor cache ({state.lower()})"
+                evidence_tag = "neighbor cache"
 
                 device = self._ensure(
                     mac,
-                    now if is_reachable else now,
+                    now,
                     evidence=evidence_tag,
                     live=is_reachable,
+                    touch_last_seen=is_reachable,
                 )
                 device.state = state.lower()
                 self._set_ip(device, ip, now, evidence_tag)
 
                 if ip in hosts:
                     self._set_hostname(device, hosts[ip], "hosts file")
-                if ip == self._network.gateway_ip:
-                    device.is_gateway = True
-                if ip == self._network.local_ip:
-                    device.is_local = True
+                device.is_gateway = bool(
+                    (ip == self._network.gateway_ip)
+                    or (self._network.gateway_mac and mac == self._network.gateway_mac)
+                )
+                device.is_local = bool(
+                    (ip == self._network.local_ip)
+                    or (self._network.local_mac and mac == self._network.local_mac)
+                )
                 if is_reachable:
                     device.last_seen = max(device.last_seen, now)
                     device.live_seen = True
 
-        # Trigger gentle background discovery probe periodically or on explicit request
-        if probe or (now - self._last_probe_ts) > 10.0:
-            self._last_probe_ts = now
-            self._trigger_background_probe()
+        # Strictly passive invariant: NEVER transmit pings, ARP scans, or probes.
+        # Devices are discovered solely from the OS neighbour cache and passively observed frames.
+        _ = probe
 
     def _trigger_background_probe(self) -> None:
-        """Send gentle subnet broadcast and parallel neighbor pings in a background daemon thread.
-
-        Awakens idle devices on the LAN so their replies update the kernel neighbour table in real-time.
-        """
-        bcast = self._network.broadcast_ip
-        local_ip = self._network.local_ip
-        prefix = ""
-        if local_ip and "." in local_ip:
-            prefix = local_ip.rsplit(".", 1)[0] + "."
-
-        ips_to_probe: list[str] = []
-        with self._lock:
-            for d in self._devices.values():
-                if d.ip and not d.is_local:
-                    ips_to_probe.append(d.ip)
-
-        # Proactively probe the active host range on the local subnet
-        # (gateway, lower IPs, and common DHCP pools 100-125)
-        # to awaken any connected phones, tablets, or other laptops
-        if prefix:
-            for i in [1, 2, 3, 4, 5, 10, 20, 50, 100, 101, 102, 103, 104, 105, 106, 107, 108, 110, 111, 112, 115, 120, 150, 200]:
-                cand = f"{prefix}{i}"
-                if cand != local_ip and cand not in ips_to_probe:
-                    ips_to_probe.append(cand)
-
-        def _run_probe() -> None:
-            # 1. Subnet broadcast ping
-            if bcast:
-                try:
-                    subprocess.run(
-                        ["ping", "-c", "1", "-b", "-W", "1", bcast],
-                        capture_output=True,
-                        timeout=1.5,
-                        check=False,
-                    )
-                except Exception:
-                    pass
-
-            # 2. Parallel unicast pings to wake up known & candidate neighbors
-            def _ping_neighbor(target_ip: str) -> None:
-                try:
-                    subprocess.run(
-                        ["ping", "-c", "1", "-W", "1", target_ip],
-                        capture_output=True,
-                        timeout=1.0,
-                        check=False,
-                    )
-                except Exception:
-                    pass
-
-            probe_threads = [
-                threading.Thread(target=_ping_neighbor, args=(ip,), daemon=True)
-                for ip in ips_to_probe
-            ]
-            for t in probe_threads:
-                t.start()
-            for t in probe_threads:
-                t.join(timeout=1.5)
-
-        threading.Thread(
-            target=_run_probe, daemon=True, name="DeviceDiscoveryProbe"
-        ).start()
+        """No-op: DeviceTracker is strictly passive and never transmits network probes."""
+        return
 
     # ------------------------------------------------------------ public feed
     def observe_frame(self, raw: bytes, timestamp: float | None = None) -> None:
@@ -668,6 +847,7 @@ class DeviceTracker:
         *,
         evidence: str | None = None,
         live: bool = False,
+        touch_last_seen: bool = True,
     ) -> _Device:
         device = self._devices.get(mac)
         if device is None:
@@ -688,7 +868,7 @@ class DeviceTracker:
             if not device.is_random_mac:
                 device.vendor = self._oui.get(mac.replace(":", "")[:6])
             self._devices[mac] = device
-        else:
+        elif touch_last_seen:
             device.last_seen = max(device.last_seen, ts)
         if live:
             device.live_seen = True
@@ -723,12 +903,19 @@ class DeviceTracker:
             return
         device.ip = ip
         device.evidence.add(evidence)
-        if ip == self._network.gateway_ip:
-            device.is_gateway = True
-        if ip == self._network.local_ip:
-            device.is_local = True
+        device.is_gateway = bool(
+            (ip == self._network.gateway_ip)
+            or (self._network.gateway_mac and device.mac == self._network.gateway_mac)
+        )
+        device.is_local = bool(
+            (ip == self._network.local_ip)
+            or (self._network.local_mac and device.mac == self._network.local_mac)
+        )
 
     def _set_hostname(self, device: _Device, value: str, source: str) -> None:
+        # Never overwrite this machine's authoritative OS hostname from network chatter
+        if device.is_local and source != "local interface" and device.hostname:
+            return
         name = _clean_name(value)
         if not name:
             return
@@ -871,7 +1058,7 @@ class DeviceTracker:
         if len(payload) < 12:
             return
         try:
-            qdcount, ancount, nscount, arcount = struct.unpack("!HHHH", payload[4:12])
+            flags, qdcount, ancount, nscount, arcount = struct.unpack("!HHHHH", payload[2:12])
         except struct.error:
             return
         # Bound work on malformed/untrusted multicast packets.
@@ -880,16 +1067,22 @@ class DeviceTracker:
         self._learn_mapping(src_mac, src_ip, ts, "mDNS")
         device = self._ensure(src_mac, ts, evidence="mDNS", live=True)
 
+        # Only parse hostnames from genuine mDNS RESPONSES (QR bit == 1).
+        # Never assign names from mDNS QUERIES (which name *other* devices being looked up!).
+        is_response = bool(flags & 0x8000)
+        if not is_response or record_count == 0:
+            return
+
         offset = 12
+        # Skip Question section completely — questions name target devices, NOT the sender!
         for _ in range(qdcount):
             parsed = _read_dns_name(payload, offset)
             if parsed is None:
                 return
-            name, offset = parsed
+            _, offset = parsed
             if offset + 4 > len(payload):
                 return
             offset += 4  # qtype, qclass
-            self._set_hostname(device, name, "mDNS")
 
         for _ in range(record_count):
             parsed = _read_dns_name(payload, offset)
@@ -904,11 +1097,16 @@ class DeviceTracker:
             if offset + rdlength > len(payload):
                 return
             offset += rdlength
-            if rtype in (1, 28):  # A / AAAA: the owner name is the hostname
-                self._set_hostname(device, name, "mDNS")
-            elif rtype == 33:  # SRV: target host begins after priority/weight/port
+            if rtype == 1 and rdlength == 4:  # A record: verify IPv4 matches this sender!
+                rec_ip = socket.inet_ntoa(payload[rdata_offset : rdata_offset + 4])
+                if rec_ip == src_ip:
+                    self._set_hostname(device, name, "mDNS")
+            elif rtype == 28 and rdlength == 16 and not device.is_local:  # AAAA response
+                if name.lower().endswith(".local"):
+                    self._set_hostname(device, name, "mDNS")
+            elif rtype == 33 and rdlength > 6 and not device.is_local and not device.hostname:  # SRV response
                 parsed_target = _read_dns_name(payload, rdata_offset + 6)
-                if parsed_target is not None:
+                if parsed_target is not None and parsed_target[0].lower().endswith(".local"):
                     self._set_hostname(device, parsed_target[0], "mDNS")
 
     # ------------------------------------------------------------ SSDP
@@ -982,6 +1180,7 @@ class DeviceTracker:
             "local_mac": network.local_mac,
             "local_hostname": network.local_hostname,
             "broadcast_ip": network.broadcast_ip,
+            "subnet_cidr": network.subnet_cidr,
         }
 
 

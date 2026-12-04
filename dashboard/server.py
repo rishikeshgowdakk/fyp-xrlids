@@ -29,6 +29,7 @@ import queue
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from collections import deque
@@ -71,7 +72,12 @@ from xrlids.evaluation.csv_evaluator import (  # noqa: E402
     get_demo_sample_csv,
 )
 from xrlids.features.definitions import R10_FEATURES, R4_FEATURES  # noqa: E402
-from xrlids.live.capture import CaptureConfig, PacketCaptureService  # noqa: E402
+from xrlids.live.capture import (  # noqa: E402
+    CaptureConfig,
+    PacketCaptureService,
+    _detect_local_ipv4,
+    _is_windows_admin,
+)
 from xrlids.live.devices import DeviceTracker  # noqa: E402
 from xrlids.models.inference_service import DEFAULT_INFERENCE_SERVICE, UnifiedInferenceService  # noqa: E402
 from xrlids.response.dqn.network import DuelingQNetwork  # noqa: E402
@@ -102,8 +108,42 @@ DASHBOARD_DIR = REPO_ROOT / "dashboard"
 FIGURES_DIR = REPO_ROOT / "reports" / "figures"
 REPLAY_SUMMARY = REPO_ROOT / "results" / "demo" / "replay_summary.json"
 SAMPLE_PCAP = REPO_ROOT / "data" / "demo" / "sample_traffic.pcap"
+COMBINED_PCAP = REPO_ROOT / "data" / "demo" / "combined_traffic.pcap"
+OFFICIAL_RAW_PCAP = REPO_ROOT / "data" / "demo" / "cse2018_official_raw_slice.pcap"
+UNIFIED_METRICS_PATH = REPO_ROOT / "models" / "unified" / "unified_metrics.json"
+
+
+def _load_unified_metrics() -> dict[str, Any] | None:
+    """Read verified held-out metrics for the Unified Cross-Dataset model if present."""
+    for cand in (
+        UNIFIED_METRICS_PATH,
+        REPO_ROOT / "results" / "experiments" / "EXP-P1-UNIFIED-R10-001" / "unified_metrics.json",
+    ):
+        if cand.exists():
+            try:
+                return json.loads(cand.read_text(encoding="utf-8"))
+            except Exception:
+                continue
+    return None
+
 
 BENCHMARK_CONFIGS = {
+    "unified": {
+        "id": "unified",
+        "name": "Unified Cross-Dataset (CIC-IDS2017 + CSE-CIC-IDS2018)",
+        "short_name": "Unified (CIC-2017 + CSE-2018)",
+        "exp_dir": REPO_ROOT / "results" / "experiments" / "EXP-P1-UNIFIED-R10-001",
+        "contract": "R10 (10 features)",
+        "test_population": "2,018,324 pooled held-out test flows (CIC-IDS2017 + CSE-CIC-IDS2018)",
+        "accuracy_rf": "97.26%",
+        "f1_rf": "0.8967",
+        "accuracy_xgb": "98.14%",
+        "f1_xgb": "0.9245",
+        "accuracy_fusion": "98.14%",
+        "f1_fusion": "0.9245",
+        "role": "Primary unified production detector trained jointly on CIC-IDS2017 + CSE-CIC-IDS2018.",
+        "description": "Single cross-dataset XGBoost Champion + RF Challenger trained on both CIC-IDS2017 and CSE-CIC-IDS2018 clean populations.",
+    },
     "cicids2017": {
         "id": "cicids2017",
         "name": "CIC-IDS2017 (Flagship Benchmark)",
@@ -170,7 +210,11 @@ BENCHMARK_CONFIGS = {
     },
 }
 
-DEFAULT_MODEL_DIR = BENCHMARK_CONFIGS["cicids2017"]["exp_dir"]
+DEFAULT_MODEL_DIR = (
+    BENCHMARK_CONFIGS["unified"]["exp_dir"]
+    if (BENCHMARK_CONFIGS["unified"]["exp_dir"] / "preprocessor.joblib").exists()
+    else BENCHMARK_CONFIGS["cicids2017"]["exp_dir"]
+)
 RESEARCH_THRESHOLD = 0.50
 OPERATIONAL_CANDIDATE_THRESHOLD = 0.40
 
@@ -302,12 +346,83 @@ def get_dashboard_data(benchmark: str = "cicids2017") -> dict:
     return data
 
 
+def _is_privileged() -> bool:
+    """Return True if running as root (POSIX) or Administrator (Windows)."""
+    if sys.platform == "win32":
+        return _is_windows_admin()
+    geteuid = getattr(os, "geteuid", None)
+    return bool(geteuid() == 0) if callable(geteuid) else False
+
+
 def available_interfaces() -> list[str]:
-    """List local network interface names (listing does not require root)."""
+    """List local network interface names across Linux, macOS, and Windows (no admin needed)."""
+    if sys.platform == "win32":
+        names: list[str] = []
+        try:
+            from scapy.arch.windows import get_windows_if_list  # type: ignore[import-untyped]
+
+            for entry in get_windows_if_list():
+                friendly = str(entry.get("name") or entry.get("description") or "").strip()
+                if friendly and friendly not in names:
+                    names.append(friendly)
+        except Exception:
+            pass
+        if not names:
+            try:
+                proc = subprocess.run(["ipconfig"], capture_output=True, text=True, timeout=3.0)
+                for line in proc.stdout.splitlines():
+                    stripped = line.strip()
+                    if stripped.endswith(":") and "adapter " in stripped.lower():
+                        label = stripped.split("adapter ", 1)[-1].rstrip(":").strip()
+                        if label and label not in names:
+                            names.append(label)
+            except Exception:
+                pass
+        if not names:
+            names.append(f"IPv4 ({_detect_local_ipv4()})")
+        return names
+
     try:
-        return [name for _, name in socket.if_nameindex()]
-    except (OSError, AttributeError):  # pragma: no cover - non-Linux fallback
+        raw = [
+            name for _, name in socket.if_nameindex()
+            if name.lower() != "lo" and not name.lower().startswith(("loopback", "veth", "docker", "br-", "virbr"))
+        ]
+        # Sort so active Wi-Fi/Ethernet adapters appear first
+        def _rank(iface: str) -> tuple[int, str]:
+            low = iface.lower()
+            if low.startswith(("wlo", "wlan", "wl", "en", "eth")):
+                return (0, iface)
+            return (1, iface)
+
+        return sorted(raw, key=_rank)
+    except (OSError, AttributeError):  # pragma: no cover - fallback
         return []
+
+
+def _default_live_interface() -> str | None:
+    """Pick the best default non-loopback network interface for the current OS."""
+    ifaces = available_interfaces()
+    for iface in ifaces:
+        low = iface.lower()
+        if low == "lo" or low.startswith(("veth", "docker", "br-", "virbr", "loopback")):
+            continue
+        return iface
+    return ifaces[0] if ifaces else None
+
+
+def _ensure_combined_pcap(pcap_path: Path | None = None) -> Path:
+    """Return the combined CIC-IDS2017 + CSE-CIC-IDS2018 PCAP, generating it if missing."""
+    target = pcap_path or COMBINED_PCAP
+    if target.exists():
+        return target
+    try:
+        if str(REPO_ROOT) not in sys.path:
+            sys.path.insert(0, str(REPO_ROOT))
+        from scripts.demo.build_combined_pcap import generate_combined_demo_pcap
+
+        return generate_combined_demo_pcap(target)
+    except Exception:
+        return _ensure_sample_pcap(SAMPLE_PCAP)
 
 
 def _ensure_sample_pcap(pcap_path: Path) -> Path:
@@ -385,6 +500,16 @@ class LiveSession:
     def __init__(self, engine: ReplayEngine | None = None, model_dir: str | Path | None = None) -> None:
         self.model_dir = Path(model_dir) if model_dir else DEFAULT_MODEL_DIR
         self._engine = engine
+        self._custom_engine = engine is not None
+        self._engines_by_dir: dict[Path, ReplayEngine] = {}
+        self.benchmark: str = (
+            "unified"
+            if (REPO_ROOT / "models" / "xgboost" / "xgboost_unified.json").exists()
+            else "cicids2017"
+        )
+        self._models_warmed: bool = False
+        self._server_port: int = 8000
+        self._host_ip: str = _detect_local_ipv4()
         self._lock = threading.RLock()
         self._stop_event = threading.Event()
         self._thread: threading.Thread | None = None
@@ -395,6 +520,8 @@ class LiveSession:
 
         self.status = "stopped"  # stopped | running | error
         self.mode: str | None = None
+        self.detection_engine: str = "hybrid"
+        self.streaming_snapshots: bool = False
         self.dataset_category: str | None = None
         self.interface: str | None = None
         self.bpf_filter: str | None = None
@@ -418,8 +545,18 @@ class LiveSession:
         self.traffic_types: dict[str, int] = {}
 
         self.flows: deque[dict[str, Any]] = deque(maxlen=1000)
+        self.attack_flows: deque[dict[str, Any]] = deque(maxlen=200)
+        self.ml_attack_flows: deque[dict[str, Any]] = deque(maxlen=100)
+        self.threat_count: int = 0
         self.alerts: deque[dict[str, Any]] = deque(maxlen=200)
         self.events: deque[dict[str, Any]] = deque(maxlen=200)
+        self.recent_packets: deque[dict[str, Any]] = deque(maxlen=200)
+        self._packet_seq: int = 0
+        self._update_cond = threading.Condition(self._lock)
+        self._update_seq: int = 0
+        self._last_pkt_notify: float = 0.0
+        self.latest_explanation: dict[str, Any] | None = None
+        self._explanation_cache: dict[int, dict[str, Any]] = {}
         self.experiment_runs: list[SimulatorRunRecord] = []
         self.simulator = ScapyAttackSimulator()
         self._sim_thread: threading.Thread | None = None
@@ -447,16 +584,28 @@ class LiveSession:
             enforcement_enabled=False,
             default_ttl_seconds=30.0,
             allowed_subnet=AUTHORIZED_LAB_SUBNET,
-            cmd_runner=_VirtualLabCommandRunner() if os.geteuid() != 0 else None,
+            cmd_runner=_VirtualLabCommandRunner() if not _is_privileged() else None,
         )
-        try:
-            self._device_tracker = DeviceTracker.from_system("wlo1")
-        except Exception:
-            try:
-                self._device_tracker = DeviceTracker.from_system()
-            except Exception:
-                self._device_tracker = None
+        self._device_tracker = None
         self._init_dqn_policy()
+
+    def _notify_update(self, *, throttle_s: float = 0.0) -> None:
+        """Wake SSE live-stream subscribers immediately on state changes."""
+        with self._update_cond:
+            if throttle_s > 0.0:
+                now = time.monotonic()
+                if (now - self._last_pkt_notify) < throttle_s:
+                    return
+                self._last_pkt_notify = now
+            self._update_seq += 1
+            self._update_cond.notify_all()
+
+    def wait_for_update(self, last_seq: int, timeout_s: float = 15.0) -> int:
+        """Block until session state advances past last_seq or timeout expires."""
+        with self._update_cond:
+            if self._update_seq == last_seq:
+                self._update_cond.wait(timeout=timeout_s)
+            return self._update_seq
 
     def _init_dqn_policy(self) -> None:
         dqn_path = REPO_ROOT / "models" / "dqn" / "dqn_4action_best.pt"
@@ -482,10 +631,16 @@ class LiveSession:
         """
         if self._engine is not None:
             return self._engine
+        cached = self._engines_by_dir.get(self.model_dir)
+        if cached is not None:
+            self._engine = cached
+            return cached
         if self.model_dir.exists():
             try:
-                self._engine = ReplayEngine(model_path=self.model_dir)
-                return self._engine
+                eng = ReplayEngine(model_path=self.model_dir)
+                self._engines_by_dir[self.model_dir] = eng
+                self._engine = eng
+                return eng
             except Exception as exc:  # pragma: no cover - defensive
                 message = (
                     f"Frozen detector could not be loaded from {self.model_dir}: {exc}. "
@@ -509,11 +664,13 @@ class LiveSession:
         interface: str | None = None,
         bpf_filter: str | None = None,
         pcap: str | None = None,
-        pace_speed: float = 2.0,
+        pace_speed: float = 1.0,
         loop: bool = True,
         max_packets: int | None = None,
-        benchmark: str = "cicids2017",
+        benchmark: str = "unified",
         allow_live_fallback: bool = False,
+        streaming_snapshots: bool | None = None,
+        detection_engine: str = "hybrid",
     ) -> dict[str, Any]:
         """Start an observational capture session; return the initial snapshot or an error dict."""
         with self._lock:
@@ -521,32 +678,50 @@ class LiveSession:
                 return {"error": "A session is already running. Stop it first."}
             if mode == "live":
                 if not interface:
-                    candidates = [i for i in available_interfaces() if i != "lo" and not i.startswith("veth") and not i.startswith("docker")]
-                    interface = candidates[0] if candidates else "wlo1"
+                    # Capture on all active interfaces ("any" = Wi-Fi/Ethernet + loopback 'lo')
+                    # so both 2nd-laptop LAN traffic and same-laptop local testing work seamlessly.
+                    interface = "any"
                 if not PacketCaptureService.check_permissions() and not allow_live_fallback:
-                    return {
-                        "error": (
-                            "Live capture requires root / CAP_NET_RAW. Restart the dashboard with sudo, e.g. "
-                            "`sudo .venv/bin/python dashboard/server.py` — or use the PCAP / Sample stream mode (no root)."
+                    if sys.platform == "win32":
+                        msg = (
+                            "Live capture requires Administrator (root) privileges on Windows. "
+                            "Right-click PowerShell or Command Prompt -> 'Run as Administrator' and run "
+                            "`.\\run.ps1` or `run.bat` (install Npcap for full L2 sniffing, or use built-in IPv4 raw capture)."
                         )
-                    }
+                    else:
+                        msg = (
+                            "Live capture requires root / CAP_NET_RAW. Restart with "
+                            "`sudo ./run.sh dashboard 8000` (or grant once: "
+                            "`sudo setcap cap_net_raw,cap_net_admin=eip $(readlink -f .venv/bin/python)`)."
+                        )
+                    return {"error": msg}
             elif mode == "isolated_lab":
                 # Isolated lab mode: uses kernel veth if root/CAP_NET_ADMIN available,
                 # otherwise runs safely in VIRTUAL_ISOLATED_NETNS mode without needing root.
                 pass
             elif mode == "pcap":
-                target_pcap = Path(pcap) if pcap else SAMPLE_PCAP
+                if pcap == "official_raw":
+                    target_pcap = OFFICIAL_RAW_PCAP if OFFICIAL_RAW_PCAP.exists() else _ensure_combined_pcap(COMBINED_PCAP)
+                else:
+                    target_pcap = Path(pcap) if pcap else _ensure_combined_pcap(COMBINED_PCAP)
                 if not target_pcap.exists():
                     return {"error": f"PCAP file not found: {target_pcap}"}
+                pcap = str(target_pcap)
             elif mode not in ("sample", "dataset", "isolated_lab"):
                 return {"error": f"Unknown mode {mode!r} (expected 'live', 'isolated_lab', 'pcap', 'dataset', or 'sample')."}
 
             self._reset_locked()
-            if self._engine is None and benchmark in BENCHMARK_CONFIGS:
-                self.model_dir = BENCHMARK_CONFIGS[benchmark]["exp_dir"]
+            if benchmark == "unified" and not (REPO_ROOT / "models" / "xgboost" / "xgboost_unified.json").exists():
+                benchmark = "cicids2017"
+            if benchmark in BENCHMARK_CONFIGS:
                 self.benchmark = benchmark
+                if not self._custom_engine:
+                    new_dir = BENCHMARK_CONFIGS[benchmark]["exp_dir"]
+                    if new_dir.exists() and new_dir != self.model_dir:
+                        self.model_dir = new_dir
+                        self._engine = self._engines_by_dir.get(new_dir)
             else:
-                self.benchmark = getattr(self, "benchmark", "cicids2017")
+                self.benchmark = getattr(self, "benchmark", "unified")
 
             # Fail before starting a session if the frozen detector is unavailable.
             # The console must never run in a mode that scores flows without a model.
@@ -559,21 +734,48 @@ class LiveSession:
 
             if mode == "live" and interface:
                 # Passive device discovery is created only for live capture.
-                # It reads the local neighbour cache/iw link once and then
-                # consumes raw frames through the capture callback.
-                self._device_tracker = DeviceTracker.from_system(interface)
+                # It reads the local neighbour cache/iw link dynamically and
+                # follows router/Wi-Fi/Ethernet switches automatically.
+                self._device_tracker = DeviceTracker.from_system()
+                # Dynamically protect the real local Wi-Fi/LAN gateway & this host in Safety Gate
+                try:
+                    net_snap = self._device_tracker.snapshot().get("network") or {}
+                    extra_protected = {
+                        ip for ip in (net_snap.get("gateway_ip"), net_snap.get("local_ip"), self._host_ip) if ip
+                    }
+                    if extra_protected:
+                        self.safety_gate.critical_hosts = frozenset(self.safety_gate.critical_hosts) | extra_protected
+                except Exception:
+                    pass
             self.status = "running"
             self.mode = mode
+            self.detection_engine = (
+                detection_engine if detection_engine in ("hybrid", "ml_only", "rules_only") else "hybrid"
+            )
+            self.streaming_snapshots = (
+                bool(streaming_snapshots)
+                if streaming_snapshots is not None
+                else (mode in ("live", "isolated_lab"))
+            )
             self.dataset_category = dataset_category if mode == "dataset" else None
             self.interface = interface if mode == "live" else None
-            self.pcap = str(pcap) if pcap else (str(SAMPLE_PCAP) if mode in ("sample", "pcap") else None)
+            self.pcap = (
+                str(OFFICIAL_RAW_PCAP)
+                if pcap == "official_raw" and OFFICIAL_RAW_PCAP.exists()
+                else (
+                    str(pcap)
+                    if pcap and pcap != "official_raw"
+                    else (str(COMBINED_PCAP) if mode == "pcap" else (str(SAMPLE_PCAP) if mode == "sample" else None))
+                )
+            )
             self.started_at = datetime.now(timezone.utc).isoformat()
             self._t0 = time.time()
             self._stop_event.clear()
+            engine_mode_tag = "Streaming Micro-Window + Packet Fast-Path" if self.streaming_snapshots else "D-006 Complete Flow"
             self.events.append({
                 "timestamp": self.started_at,
                 "type": "CAPTURE_STARTED",
-                "message": f"Packet monitoring started (Mode: {self.mode.upper() if self.mode else 'UNKNOWN'})",
+                "message": f"Packet monitoring started (Mode: {self.mode.upper() if self.mode else 'UNKNOWN'} | Flow Engine: {engine_mode_tag})",
                 "source": "CAPTURE",
             })
 
@@ -587,7 +789,20 @@ class LiveSession:
                 daemon=True,
             )
             self._thread.start()
+            self._notify_update()
             return self.snapshot()
+
+    def set_detection_engine(self, detection_engine: str) -> dict[str, Any]:
+        """Switch active detection engine ('hybrid', 'ml_only', 'rules_only') on the fly."""
+        if detection_engine not in ("hybrid", "ml_only", "rules_only"):
+            return {"error": f"Invalid detection_engine {detection_engine!r}."}
+        with self._lock:
+            self.detection_engine = detection_engine
+            mon = getattr(self, "_monitor", None)
+            if mon is not None:
+                mon.detection_engine = detection_engine
+        self._notify_update()
+        return {"status": "ok", "detection_engine": self.detection_engine}
 
     def stop(self) -> dict[str, Any]:
         """Signal the running session to stop, wait briefly for flush, and return the final snapshot."""
@@ -605,6 +820,7 @@ class LiveSession:
                 })
         if thread is not None and thread.is_alive():
             thread.join(timeout=5.0)
+        self._notify_update()
         return self.snapshot()
 
     # ------------------------------------------------------ attack simulator
@@ -769,8 +985,17 @@ class LiveSession:
             self.dqn_evaluations = 0
             self.safety_overrides = 0
             self.flows.clear()
+            self.attack_flows.clear()
+            self.ml_attack_flows.clear()
+            self.threat_count = 0
             self.alerts.clear()
             self.events.clear()
+            self.recent_packets.clear()
+            self._packet_seq = 0
+            self.latest_explanation = None
+            self._explanation_cache.clear()
+            if hasattr(self, "rule_engine") and hasattr(self.rule_engine, "reset_correlators"):
+                self.rule_engine.reset_correlators()
             self.score_bands = {"benign": 0, "low": 0, "medium": 0, "high": 0}
             for k in self.latency_samples:
                 self.latency_samples[k].clear()
@@ -778,12 +1003,20 @@ class LiveSession:
                 self.safety_gate.reset()
             if hasattr(self, "state_builder"):
                 self.state_builder.reset()
+            self._notify_update()
             return self.demo_snapshot()
 
     def explain_flow(self, flow_id: int) -> dict[str, Any]:
-        """Compute TreeSHAP attribution for a specific flow."""
+        """Compute exact native XGBoost TreeSHAP (<1 ms) for a specific flow, with RF fallback."""
         with self._lock:
+            cached = self._explanation_cache.get(flow_id)
+            if cached is not None:
+                return dict(cached)
             target_flow = next((f for f in self.flows if f.get("flow_id") == flow_id), None)
+            if target_flow is None:
+                target_flow = next((f for f in self.ml_attack_flows if f.get("flow_id") == flow_id), None)
+            if target_flow is None:
+                target_flow = next((f for f in self.attack_flows if f.get("flow_id") == flow_id), None)
             if target_flow is None:
                 return {
                     "status": "error",
@@ -797,17 +1030,36 @@ class LiveSession:
                     "error": "Features unavailable for flow.",
                     "explanation_available": False,
                 }
+            bench = getattr(self, "benchmark", "cicids2017")
 
-        from xrlids.evaluation.csv_evaluator import explain_flow_prediction
         try:
-            explanation = explain_flow_prediction(features, benchmark=getattr(self, "benchmark", "cicids2017"))
-            return {
+            explanation: dict[str, Any] | None = None
+            if self.inference_service is not None:
+                try:
+                    explanation = self.inference_service.explain_xgb_flow(features, benchmark=bench)
+                except Exception as xgb_exc:
+                    logger.debug("Fast XGBoost TreeSHAP fell back to RF TreeSHAP: %s", xgb_exc)
+            if explanation is None:
+                from xrlids.evaluation.csv_evaluator import explain_flow_prediction
+
+                explanation = explain_flow_prediction(features, benchmark=bench)
+            result = {
                 "status": "ok",
                 "explanation_available": True,
                 "flow_id": flow_id,
+                "benchmark": bench,
+                "explainer_model": explanation.get("explainer_model", f"TreeSHAP ({bench.upper()})"),
+                "explain_latency_ms": explanation.get("explain_latency_ms"),
                 "attack_score": target_flow.get("attack_score"),
+                "hybrid_threat_score": target_flow.get("hybrid_threat_score"),
+                "xgb_score": target_flow.get("xgb_score"),
+                "rf_score": target_flow.get("rf_score"),
                 "prediction_label": target_flow.get("prediction_label"),
                 "detection_source": target_flow.get("detection_source"),
+                "flow_stage": target_flow.get("flow_stage", "COMPLETED"),
+                "confirmation_state": target_flow.get("confirmation_state", "BENIGN"),
+                "causal_state": target_flow.get("causal_state"),
+                "dqn_q_values": target_flow.get("dqn_q_values"),
                 "dqn_action": target_flow.get("dqn_action") or "ALLOW",
                 "enforced_action": target_flow.get("enforced_action") or "ALLOW",
                 "safety_override": target_flow.get("safety_override", False),
@@ -819,6 +1071,11 @@ class LiveSession:
                 "top_features": explanation.get("features", []),
                 "attributions": explanation.get("attributions", []),
             }
+            with self._lock:
+                if len(self._explanation_cache) >= 200:
+                    self._explanation_cache.pop(next(iter(self._explanation_cache)))
+                self._explanation_cache[flow_id] = result
+            return result
         except Exception as exc:
             return {
                 "status": "error",
@@ -852,28 +1109,59 @@ class LiveSession:
                     "source": "FIREWALL",
                 })
 
-            threat_count = sum(1 for f in self.flows if f.get("prediction_class") == 1 or f.get("rule_triggered"))
-            recent_flows = list(self.flows)[-40:]
+            all_flows = list(self.flows)
+            threat_count = self.threat_count
+            recent_flows = all_flows[-40:]
             recent_flows.reverse()
+
+            # Keep both ML (XGBoost/Hybrid) and Rule ATTACK flows permanently visible at the top
+            # of the threat queue so neither benign traffic nor rule bursts hide XGBoost detections.
+            ml_attacks = list(reversed(list(self.ml_attack_flows)))[:35]
+            seen_ids = {f.get("flow_id") for f in ml_attacks}
+            rule_attacks = [
+                f for f in reversed(list(self.attack_flows))
+                if f.get("flow_id") not in seen_ids
+            ][:30]
+            seen_ids.update(f.get("flow_id") for f in rule_attacks)
+            benign_flows = [
+                f for f in reversed(all_flows)
+                if f.get("flow_id") not in seen_ids
+            ][:20]
+            detection_rows = ml_attacks + rule_attacks + benign_flows
 
             latest_flow = self.flows[-1] if self.flows else None
             active_rules = self.firewall_manager.get_active_rules()
-            is_blocked = self.firewall_manager.is_source_blocked("10.200.1.2")
+            is_blocked = bool(active_rules) or self.firewall_manager.is_source_blocked("10.200.1.2")
             device_data = self.device_snapshot()
             response_info = {
                 "dqn_action": latest_flow.get("dqn_action") if latest_flow else "ALLOW",
                 "enforced_action": latest_flow.get("enforced_action") if latest_flow else "ALLOW",
                 "safety_override": latest_flow.get("safety_override") if latest_flow else False,
                 "override_reason": latest_flow.get("override_reason") if latest_flow else None,
+                "causal_state": latest_flow.get("causal_state") if latest_flow else None,
                 "mode": "ACTIVE LAB FIREWALL ENFORCEMENT" if self.firewall_manager.enforcement_enabled else "ADVISORY / DRY_RUN",
                 "is_blocked": is_blocked,
                 "active_rule_count": len(active_rules),
                 "active_rules": active_rules,
             }
 
-            mode_display = "ISOLATED LAB" if self.mode in ("isolated_lab", "live") else ("PCAP REPLAY" if self.mode == "pcap" else "DATASET STREAM")
+            if self.mode == "live":
+                mode_display = "LIVE NETWORK"
+            elif self.mode == "isolated_lab":
+                mode_display = "ISOLATED LAB"
+            elif self.mode == "pcap":
+                mode_display = "PCAP REPLAY"
+            elif self.mode == "sample":
+                mode_display = "SAMPLE STREAM"
+            elif self.mode == "dataset":
+                mode_display = "DATASET STREAM"
+            else:
+                mode_display = "STANDBY (LIVE READY)"
             capture_status = "RUNNING" if self.status == "running" else ("ERROR" if self.status == "error" else "STOPPED")
             model_status = "LOADED" if (self.inference_service is not None or self._engine is not None) else "ERROR"
+            bench_id = getattr(self, "benchmark", "cicids2017")
+            recent_packets = list(self.recent_packets)[-40:]
+            recent_packets.reverse()
 
             now = time.time()
             elapsed_s = max(0.001, (now - self._t0)) if (self._t0 and self.status == "running") else 0.001
@@ -883,6 +1171,18 @@ class LiveSession:
             return {
                 "capture_status": capture_status,
                 "mode": mode_display,
+                "raw_mode": self.mode,
+                "detection_engine": self.detection_engine,
+                "benchmark": bench_id,
+                "interface": self.interface,
+                "pcap_name": Path(self.pcap).name if self.pcap else None,
+                "host_ip": self._host_ip,
+                "platform": sys.platform,
+                "permissions": {"raw_socket": PacketCaptureService.check_permissions()},
+                "models_ready": self._models_warmed,
+                "unified_metrics": _load_unified_metrics(),
+                "error": self.error,
+                "flow_engine_mode": "STREAMING_MICRO_WINDOW" if self.streaming_snapshots else "D006_COMPLETE_FLOW",
                 "model_status": model_status,
                 "metrics": {
                     "packets_captured": self.packets,
@@ -892,6 +1192,7 @@ class LiveSession:
                     "rf_inferences": self.rf_evaluations,
                     "fusion_inferences": self.fusion_evaluations,
                 },
+                "recent_packets": recent_packets,
                 "traffic": [
                     {
                         "timestamp": f.get("timestamp", ""),
@@ -901,6 +1202,8 @@ class LiveSession:
                         "flow_id": f.get("flow_id", 0),
                         "packet_count": f.get("packet_count", 0),
                         "duration_ms": f.get("duration_ms", 0.0),
+                        "flow_stage": f.get("flow_stage", "COMPLETED"),
+                        "is_partial": f.get("is_partial", False),
                     }
                     for f in recent_flows
                 ],
@@ -923,22 +1226,30 @@ class LiveSession:
                             else ("XGBOOST" if f.get("xgb_score") is not None or f.get("attack_score") is not None else "RULE")
                         ),
                         "rf_score": f.get("rf_score"),
-                        "xgb_score": f.get("xgb_score") or f.get("attack_score"),
+                        "xgb_score": f.get("xgb_score") if f.get("xgb_score") is not None else f.get("attack_score"),
                         "lstm_score": f.get("lstm_score"),
                         "fusion_score": f.get("fusion_score"),
                         "attack_score": f.get("attack_score", 0.0),
+                        "hybrid_threat_score": f.get("hybrid_threat_score"),
                         "rule_matches": f.get("rule_matches", []),
-                        "model_used": f.get("model_name") or "XGBoost_CICIDS2017",
+                        "model_used": f.get("model_name") or f"XGBoost_{bench_id.upper()}",
+                        "benchmark": bench_id,
                         "timestamp": f.get("timestamp", ""),
                         "src_endpoint": f.get("src_endpoint", ""),
                         "dst_endpoint": f.get("dst_endpoint", ""),
                         "dqn_action": f.get("dqn_action") or "ALLOW",
+                        "dqn_q_values": f.get("dqn_q_values"),
                         "enforced_action": f.get("enforced_action") or "ALLOW",
                         "safety_override": f.get("safety_override", False),
                         "override_reason": f.get("override_reason"),
+                        "causal_state": f.get("causal_state"),
+                        "flow_stage": f.get("flow_stage", "COMPLETED"),
+                        "is_partial": f.get("is_partial", False),
+                        "confirmation_state": f.get("confirmation_state", "BENIGN"),
                     }
-                    for f in recent_flows
+                    for f in detection_rows
                 ],
+                "latest_explanation": self.latest_explanation,
                 "response": response_info,
                 "events": list(reversed(list(self.events)))[:50],
                 "simulation": self.simulation,
@@ -1023,16 +1334,11 @@ class LiveSession:
             tracker = self._device_tracker
         if tracker is None:
             try:
-                tracker = DeviceTracker.from_system("wlo1")
+                tracker = DeviceTracker.from_system()
                 with self._lock:
                     self._device_tracker = tracker
             except Exception:
-                try:
-                    tracker = DeviceTracker.from_system()
-                    with self._lock:
-                        self._device_tracker = tracker
-                except Exception:
-                    pass
+                pass
         if tracker is None:
             return {
                 "scope": "passive-observed",
@@ -1127,6 +1433,10 @@ class LiveSession:
                 },
                 "recent_flows": list(self.flows)[-500:],
                 "recent_alerts": list(self.alerts)[-100:],
+                "recent_packets": list(self.recent_packets)[-100:],
+                "host_ip": self._host_ip,
+                "platform": sys.platform,
+                "flow_engine_mode": "STREAMING_MICRO_WINDOW" if self.streaming_snapshots else "D006_COMPLETE_FLOW",
                 "injection": dict(self.injection) if self.injection else None,
                 "network": None if (self.mode == "sample") else device_data.get("network"),
                 "devices": [] if (self.mode == "sample") else device_data.get("devices", []),
@@ -1196,15 +1506,24 @@ class LiveSession:
         self._t0 = None
         self._t_end = None
         self.flows.clear()
+        self.attack_flows.clear()
+        self.ml_attack_flows.clear()
+        self.threat_count = 0
         self.alerts.clear()
         self.events.clear()
+        self.recent_packets.clear()
+        self._packet_seq = 0
+        self.latest_explanation = None
+        self._explanation_cache.clear()
+        if hasattr(self, "rule_engine") and hasattr(self.rule_engine, "reset_correlators"):
+            self.rule_engine.reset_correlators()
         self.simulation = None
         for k in self.latency_samples:
             self.latency_samples[k].clear()
         self.injection = None
         if self._device_tracker is None:
             try:
-                self._device_tracker = DeviceTracker.from_system("wlo1")
+                self._device_tracker = DeviceTracker.from_system()
             except Exception:
                 pass
 
@@ -1242,7 +1561,10 @@ class LiveSession:
                 policy=self.policy,
                 safety_gate=self.safety_gate,
                 state_builder=self.state_builder,
-                benchmark=getattr(self, "benchmark", "cicids2017"),
+                benchmark=getattr(self, "benchmark", "unified"),
+                idle_timeout_s=15.0 if mode == "pcap" else None,
+                streaming_snapshots=self.streaming_snapshots,
+                detection_engine=self.detection_engine,
             )
             with self._lock:
                 self._monitor = monitor
@@ -1271,7 +1593,13 @@ class LiveSession:
                 else:
                     capture = None
             else:
-                pcap_path = _ensure_sample_pcap(Path(pcap) if pcap else SAMPLE_PCAP)
+                default_pcap = _ensure_combined_pcap(COMBINED_PCAP) if mode == "pcap" else _ensure_sample_pcap(SAMPLE_PCAP)
+                if pcap == "official_raw" and OFFICIAL_RAW_PCAP.exists():
+                    pcap_path = OFFICIAL_RAW_PCAP
+                else:
+                    pcap_path = Path(pcap) if (pcap and pcap != "official_raw") else default_pcap
+                if not pcap_path.exists():
+                    pcap_path = _ensure_sample_pcap(pcap_path)
                 capture = PacketCaptureService(
                     CaptureConfig(max_packets=max_packets),
                     synthetic_stream=self._paced_pcap_stream(pcap_path, pace_speed, loop, max_packets),
@@ -1420,7 +1748,7 @@ class LiveSession:
                     src_ep = item.get("src_endpoint", "172.16.0.1:49152")
                     dst_ep = item.get("dst_endpoint", "192.168.10.50:80")
                     bench = getattr(self, "benchmark", "cicids2017")
-                    expected = R10_FEATURES if bench in ("cicids2017", "cse2018") else R4_FEATURES
+                    expected = R10_FEATURES if bench in ("unified", "cicids2017", "cse2018") else R4_FEATURES
                     valid_features = None
                     if isinstance(raw_features, dict) and all(f in raw_features and raw_features[f] is not None for f in expected):
                         valid_features = {k: float(raw_features[k]) for k in expected}
@@ -1468,12 +1796,14 @@ class LiveSession:
                     enforced_action_str: str | None = None
                     override_applied = False
                     override_reason: str | None = None
+                    causal_state_list: list[float] | None = None
 
                     if self.policy is not None and self.safety_gate is not None and self.state_builder is not None:
                         try:
                             import torch
                             bytes_per_s = float(raw_features.get("flow_bytes_per_s", 0.0))
                             state_vec = self.state_builder.build_state(attack_score=score, flow_bytes_per_s=bytes_per_s)
+                            causal_state_list = [round(float(x), 4) for x in state_vec.tolist()]
                             with torch.no_grad():
                                 q_vals = self.policy(torch.from_numpy(state_vec).float().unsqueeze(0))
                                 proposed_idx = int(torch.argmax(q_vals, dim=-1).item())
@@ -1523,6 +1853,7 @@ class LiveSession:
                         enforced_action=enforced_action_str,
                         safety_override=override_applied,
                         override_reason=override_reason,
+                        causal_state=causal_state_list,
                     )
 
                     with self._lock:
@@ -1585,11 +1916,21 @@ class LiveSession:
 
         Both sources enqueue into ``packet_queue``; this single consumer guarantees
         the FlowBuilder state is only ever touched from the monitor thread.
+        In streaming mode, periodically sweeps half-open/idle flows during quiet intervals.
         """
+        last_sweep = time.monotonic()
         while not self._stop_event.is_set():
             try:
                 item = packet_queue.get(timeout=0.1)
             except queue.Empty:
+                if self.streaming_snapshots and (time.monotonic() - last_sweep) >= 0.5:
+                    last_sweep = time.monotonic()
+                    mon = getattr(self, "_monitor", None)
+                    if mon is not None:
+                        try:
+                            mon.sweep_idle_flows(mode=self.mode or "live")
+                        except Exception:
+                            pass
                 continue
             if item is _CAPTURE_DONE:
                 # Capture source exhausted (single-pass sample stream): flush queued packets, then stop.
@@ -1604,18 +1945,68 @@ class LiveSession:
             yield item
 
     def _count_packets(self, packet_iter: Generator[PacketInfo, None, None]) -> Generator[PacketInfo, None, None]:
+        proto_names = {6: "TCP", 17: "UDP", 1: "ICMP"}
+        local_addrs = {"127.0.0.1", "::1", self._host_ip}
         try:
             for pkt in packet_iter:
                 if self._stop_event.is_set():
                     break
-                # Active firewall filtering: drop packet if source IP is blocked
                 src = getattr(pkt, "src_ip", getattr(pkt, "source_ip", ""))
                 dst = getattr(pkt, "dst_ip", getattr(pkt, "dest_ip", ""))
+                src_port = int(getattr(pkt, "src_port", 0) or 0)
+                dst_port = int(getattr(pkt, "dst_port", 0) or 0)
+
+                # In live mode, filter out local browser<->dashboard self-polling on server port
+                # while still capturing external hosts connecting to this machine on any port.
+                if self.mode == "live" and self._server_port > 0:
+                    if (
+                        src in local_addrs
+                        and dst in local_addrs
+                        and (src_port == self._server_port or dst_port == self._server_port)
+                    ):
+                        continue
+
+                # Active firewall filtering: drop packet if source IP is blocked
                 if not self.firewall_manager.filter_packet(src, dst, pkt.packet_length):
                     continue
+
+                flags = []
+                if getattr(pkt, "syn", False):
+                    flags.append("SYN")
+                if getattr(pkt, "ack", False):
+                    flags.append("ACK")
+                if getattr(pkt, "psh", False):
+                    flags.append("PSH")
+                if getattr(pkt, "fin", False):
+                    flags.append("FIN")
+                if getattr(pkt, "rst", False):
+                    flags.append("RST")
+                if getattr(pkt, "urg", False):
+                    flags.append("URG")
+                proto_num = int(getattr(pkt, "protocol", 0) or 0)
+                proto_str = proto_names.get(proto_num, f"IP({proto_num})")
+
                 with self._lock:
                     self.packets += 1
                     self.total_bytes += pkt.packet_length
+                    self._packet_seq += 1
+                    ts_iso = (
+                        datetime.fromtimestamp(pkt.timestamp, tz=timezone.utc).isoformat()
+                        if pkt.timestamp > 0
+                        else datetime.now(timezone.utc).isoformat()
+                    )
+                    self.recent_packets.append({
+                        "seq": self._packet_seq,
+                        "timestamp": ts_iso,
+                        "src_ip": src,
+                        "dst_ip": dst,
+                        "src_endpoint": f"{src}:{src_port}",
+                        "dst_endpoint": f"{dst}:{dst_port}",
+                        "protocol": proto_str,
+                        "flags": ",".join(flags) if flags else ("-" if proto_num != 6 else "NONE"),
+                        "length": int(pkt.packet_length),
+                    })
+                self._notify_update(throttle_s=0.5)
                 yield pkt
         except (OSError, ValueError):
             # Raw-socket teardown on stop() may raise from a closed descriptor; treat as a clean stop.
@@ -1639,8 +2030,12 @@ class LiveSession:
             return
         speed = pace_speed if pace_speed and pace_speed > 0 else 1.0
         emitted = 0
+        pass_idx = 0
+        first_ts = packets[0].timestamp
         while not self._stop_event.is_set():
             prev_ts: float | None = None
+            pass_wall_start = time.time()
+            port_shift = (pass_idx * 100) % 20000
             for pkt in packets:
                 if self._stop_event.is_set():
                     return
@@ -1652,8 +2047,21 @@ class LiveSession:
                         return
                 prev_ts = pkt.timestamp
                 emitted += 1
-                yield replace(pkt, timestamp=time.time())
+                # Preserve exact original inter-packet deltas for faithful R10 duration/rate parity,
+                # and rotate ephemeral ports across loop passes so loops never merge into one giant flow.
+                exact_ts = pass_wall_start + max(0.0, pkt.timestamp - first_ts)
+                src_p = pkt.src_port
+                dst_p = pkt.dst_port
+                if pass_idx > 0:
+                    if src_p >= 10000:
+                        src_p = 10000 + ((src_p - 10000 + port_shift) % 50000)
+                    if dst_p >= 10000:
+                        dst_p = 10000 + ((dst_p - 10000 + port_shift) % 50000)
+                yield replace(pkt, timestamp=exact_ts, src_port=src_p, dst_port=dst_p)
             if not loop:
+                return
+            pass_idx += 1
+            if self._stop_event.wait(1.0):
                 return
 
     def _injection_worker(
@@ -1690,7 +2098,18 @@ class LiveSession:
     def _on_flow(self, observation: FlowObservation) -> None:
         with self._lock:
             self.flow_count += 1
-            self.flows.append(asdict(observation))
+            obs_dict = asdict(observation)
+            self.flows.append(obs_dict)
+            if (
+                observation.prediction_class == 1
+                or observation.rule_triggered
+                or observation.is_alert
+                or observation.prediction_label == "ATTACK"
+            ):
+                self.threat_count += 1
+                self.attack_flows.append(obs_dict)
+                if observation.prediction_class == 1 or observation.prediction_label == "ATTACK":
+                    self.ml_attack_flows.append(obs_dict)
             if observation.fusion_score is not None or observation.detection_source == "RF+LSTM_FUSION":
                 self.fusion_evaluations += 1
             else:
@@ -1769,6 +2188,51 @@ class LiveSession:
                     "flow_id": observation.flow_id,
                 })
 
+            # Auto-compute sub-millisecond Native XGBoost TreeSHAP in real time for threats (and initial flows)
+            auto_exp: dict[str, Any] | None = None
+            if (
+                self.inference_service is not None
+                and observation.features
+                and (observation.is_alert or self.latest_explanation is None)
+            ):
+                try:
+                    bench = getattr(self, "benchmark", "cicids2017")
+                    raw_exp = self.inference_service.explain_xgb_flow(observation.features, benchmark=bench)
+                    auto_exp = {
+                        "status": "ok",
+                        "explanation_available": True,
+                        "flow_id": observation.flow_id,
+                        "benchmark": bench,
+                        "explainer_model": raw_exp.get("explainer_model", f"TreeSHAP ({bench.upper()})"),
+                        "explain_latency_ms": raw_exp.get("explain_latency_ms"),
+                        "attack_score": observation.attack_score,
+                        "hybrid_threat_score": observation.hybrid_threat_score,
+                        "xgb_score": observation.xgb_score,
+                        "rf_score": observation.rf_score,
+                        "prediction_label": observation.prediction_label,
+                        "detection_source": observation.detection_source,
+                        "flow_stage": observation.flow_stage,
+                        "confirmation_state": observation.confirmation_state,
+                        "causal_state": observation.causal_state,
+                        "dqn_q_values": observation.dqn_q_values,
+                        "dqn_action": observation.dqn_action or "ALLOW",
+                        "enforced_action": observation.enforced_action or "ALLOW",
+                        "safety_override": observation.safety_override,
+                        "override_reason": observation.override_reason,
+                        "rule_matches": list(observation.rule_matches),
+                        "src_endpoint": observation.src_endpoint,
+                        "dst_endpoint": observation.dst_endpoint,
+                        "base_value": raw_exp.get("base_value", 0.5),
+                        "top_features": raw_exp.get("features", []),
+                        "attributions": raw_exp.get("attributions", []),
+                    }
+                    self.latest_explanation = auto_exp
+                    if len(self._explanation_cache) >= 200:
+                        self._explanation_cache.pop(next(iter(self._explanation_cache)))
+                    self._explanation_cache[observation.flow_id] = auto_exp
+                except Exception as exc:
+                    logger.debug("Auto Native TreeSHAP skipped on flow #%d: %s", observation.flow_id, exc)
+
             if observation.enforced_action == "ISOLATE":
                 src_ip = observation.src_endpoint.split(":")[0]
                 is_safe, _ = self.firewall_manager.validate_target_safety(src_ip)
@@ -1789,6 +2253,8 @@ class LiveSession:
                         "source_ip": src_ip,
                         "status": "BLOCKED",
                     })
+        # Push attacks immediately (0ms); pace benign flow updates cleanly at ~2 Hz
+        self._notify_update(throttle_s=0.0 if observation.is_alert else 0.5)
 
     def _on_alert(self, alert: AlertEvent) -> None:
         with self._lock:
@@ -1801,6 +2267,7 @@ class LiveSession:
                 "source": alert.detection_source or "ALERT_MANAGER",
                 "flow_id": alert.flow_id,
             })
+        self._notify_update()
 
 
 LIVE_SESSION = LiveSession()
@@ -1910,6 +2377,10 @@ class DashboardHandler(BaseHTTPRequestHandler):
             self.wfile.write(payload)
         elif path == "/api/live":
             self.send_json(LIVE_SESSION.snapshot())
+        elif path == "/api/live/stream":
+            query = parse_qs(parsed.query)
+            max_events = int(query.get("max_events", ["0"])[0])
+            self._handle_live_sse(max_events=max_events)
         elif path == "/api/demo/status":
             self.send_json(LIVE_SESSION.demo_snapshot())
         elif path == "/api/demo/scenarios":
@@ -1947,10 +2418,16 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 "is_attacker_blocked": LIVE_SESSION.firewall_manager.is_source_blocked("10.200.1.2"),
             })
         elif path == "/api/live/interfaces":
+            ifaces = available_interfaces()
             self.send_json(
                 {
-                    "interfaces": available_interfaces(),
+                    "interfaces": ifaces,
+                    "default_interface": _default_live_interface(),
+                    "host_ip": _detect_local_ipv4(),
+                    "platform": sys.platform,
                     "permissions": {"raw_socket": PacketCaptureService.check_permissions()},
+                    "default_pcap": COMBINED_PCAP.name if COMBINED_PCAP.exists() else SAMPLE_PCAP.name,
+                    "unified_metrics": _load_unified_metrics(),
                 }
             )
         elif path == "/api/live/scenarios":
@@ -2005,9 +2482,16 @@ class DashboardHandler(BaseHTTPRequestHandler):
 
     def _validate_origin(self) -> bool:
         """Reject cross-origin or foreign host requests to prevent DNS rebinding / CSRF."""
+        allowed_hosts = {"127.0.0.1", "localhost", "::1", "0.0.0.0", "testserver"}
+        try:
+            bind_host = self.server.server_address[0]  # type: ignore[attr-defined]
+            if bind_host in ("0.0.0.0", "::"):
+                allowed_hosts.add(_detect_local_ipv4())
+        except Exception:
+            pass
         host = self.headers.get("Host", "")
         host_name = host.split(":")[0].strip().lower()
-        if host_name and host_name not in ("127.0.0.1", "localhost", "::1", "0.0.0.0", "testserver"):
+        if host_name and host_name not in allowed_hosts:
             self.send_error(HTTPStatus.FORBIDDEN, "Forbidden: Invalid Host header.")
             return False
 
@@ -2015,7 +2499,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
         if origin:
             parsed_origin = urlparse(origin)
             origin_host = (parsed_origin.hostname or "").lower()
-            if origin_host not in ("127.0.0.1", "localhost", "::1", "testserver"):
+            if origin_host not in allowed_hosts:
                 self.send_error(HTTPStatus.FORBIDDEN, "Forbidden: Cross-origin requests not allowed.")
                 return False
 
@@ -2028,7 +2512,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
 
     def _is_safe_pcap_path(self, pcap_str: str) -> bool:
         """Ensure PCAP file is within allowed paths and has a valid PCAP extension."""
-        if not pcap_str:
+        if not pcap_str or pcap_str == "official_raw":
             return True
         try:
             target = Path(pcap_str).expanduser().resolve()
@@ -2037,7 +2521,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
             if target.suffix.lower() not in (".pcap", ".pcapng", ".cap"):
                 return False
             repo_resolved = REPO_ROOT.resolve()
-            tmp_resolved = Path("/tmp").resolve()
+            tmp_resolved = Path(tempfile.gettempdir()).resolve()
             is_under_repo = str(target).startswith(str(repo_resolved))
             is_under_tmp = str(target).startswith(str(tmp_resolved))
             return is_under_repo or is_under_tmp
@@ -2109,6 +2593,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 pace_speed=float(body.get("pace_speed", 2.0)),
                 loop=bool(body.get("loop", True)),
                 max_packets=int(body["max_packets"]) if body.get("max_packets") else None,
+                streaming_snapshots=body.get("streaming_snapshots"),
             )
             self.send_json(result, status=HTTPStatus.BAD_REQUEST if result.get("error") else HTTPStatus.OK)
         elif parsed.path == "/api/live/stop":
@@ -2121,9 +2606,34 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 return
             result = LIVE_SESSION.inject_scenario(scenario_id)
             self.send_json(result, status=HTTPStatus.BAD_REQUEST if result.get("error") else HTTPStatus.OK)
+        elif parsed.path == "/api/demo/upload-pcap":
+            import base64
+            body = self.read_json_body()
+            filename = Path(str(body.get("filename") or "uploaded.pcap")).name
+            b64_data = str(body.get("data_base64") or "")
+            if not b64_data:
+                self.send_json({"error": "No PCAP file data provided."}, status=HTTPStatus.BAD_REQUEST)
+                return
+            if Path(filename).suffix.lower() not in (".pcap", ".pcapng", ".cap"):
+                self.send_json({"error": "Invalid file type. Upload a .pcap, .pcapng, or .cap file."}, status=HTTPStatus.BAD_REQUEST)
+                return
+            try:
+                raw_bytes = base64.b64decode(b64_data)
+            except Exception as exc:
+                self.send_json({"error": f"Invalid base64 PCAP payload: {exc}"}, status=HTTPStatus.BAD_REQUEST)
+                return
+            if len(raw_bytes) > 50 * 1024 * 1024:
+                self.send_json({"error": "PCAP file exceeds 50 MB upload limit."}, status=HTTPStatus.BAD_REQUEST)
+                return
+            upload_dir = Path(tempfile.gettempdir()) / "xrlids_uploads"
+            upload_dir.mkdir(parents=True, exist_ok=True)
+            safe_stem = "".join(ch if ch.isalnum() or ch in ("-", "_") else "_" for ch in Path(filename).stem)[:64] or "capture"
+            out_path = upload_dir / f"{safe_stem}_{int(time.time())}{Path(filename).suffix.lower()}"
+            out_path.write_bytes(raw_bytes)
+            self.send_json({"status": "ok", "pcap_path": str(out_path), "filename": filename, "size_bytes": len(raw_bytes)})
         elif parsed.path == "/api/demo/start":
             body = self.read_json_body()
-            mode = str(body.get("mode", "isolated_lab"))
+            mode = str(body.get("mode", "live"))
             pcap_path = body.get("pcap") or None
             if pcap_path and not self._is_safe_pcap_path(str(pcap_path)):
                 self.send_json(
@@ -2133,12 +2643,19 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 return
             result = LIVE_SESSION.start(
                 mode=mode,
-                benchmark=str(body.get("benchmark", "cicids2017")),
+                benchmark=str(body.get("benchmark", "unified")),
                 interface=body.get("interface") or None,
                 bpf_filter=body.get("bpf_filter") or None,
                 pcap=pcap_path,
-                allow_live_fallback=True,
+                pace_speed=float(body.get("pace_speed", 1.0)),
+                allow_live_fallback=bool(body.get("allow_live_fallback", False)),
+                streaming_snapshots=body.get("streaming_snapshots"),
+                detection_engine=str(body.get("detection_engine", "hybrid")),
             )
+            self.send_json(result, status=HTTPStatus.BAD_REQUEST if result.get("error") else HTTPStatus.OK)
+        elif parsed.path == "/api/demo/engine":
+            body = self.read_json_body()
+            result = LIVE_SESSION.set_detection_engine(str(body.get("detection_engine", "hybrid")))
             self.send_json(result, status=HTTPStatus.BAD_REQUEST if result.get("error") else HTTPStatus.OK)
         elif parsed.path == "/api/demo/stop":
             self.send_json(LIVE_SESSION.stop())
@@ -2307,6 +2824,41 @@ class DashboardHandler(BaseHTTPRequestHandler):
         else:
             self.send_error(HTTPStatus.NOT_FOUND, "Not found")
 
+    def _handle_live_sse(self, max_events: int = 0) -> None:
+        """Stream zero-latency real-time snapshots over Server-Sent Events (text/event-stream)."""
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+        self.send_header("Cache-Control", "no-cache, no-transform")
+        self.send_header("Connection", "close" if max_events > 0 else "keep-alive")
+        self.send_header("X-Accel-Buffering", "no")
+        self.end_headers()
+        if max_events > 0:
+            self.close_connection = True
+
+        sent = 0
+        last_seq = -1
+        try:
+            while True:
+                snap = LIVE_SESSION.demo_snapshot()
+                with LIVE_SESSION._lock:
+                    last_seq = LIVE_SESSION._update_seq
+                chunk = f"event: snapshot\ndata: {json.dumps(snap)}\n\n".encode("utf-8")
+                self.wfile.write(chunk)
+                self.wfile.flush()
+                sent += 1
+                if max_events > 0 and sent >= max_events:
+                    return
+                new_seq = LIVE_SESSION.wait_for_update(last_seq, timeout_s=10.0)
+                if new_seq == last_seq:
+                    # Periodic heartbeat & status refresh so client never stalls
+                    self.wfile.write(b": keepalive\n\n")
+                    self.wfile.flush()
+                else:
+                    # Coalesce bursts at ~30 FPS max so a 10k-pps DDoS never floods the browser
+                    time.sleep(0.03)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
+            return
+
     def _handle_run_replay(self) -> None:
         try:
             script_path = REPO_ROOT / "scripts" / "demo" / "run_replay_demo.py"
@@ -2362,14 +2914,37 @@ class DashboardHandler(BaseHTTPRequestHandler):
         sys.stderr.write(f"[{self.log_date_time_string()}] {format % args}\n")
 
 
-def create_server(port: int = 8000) -> ThreadingHTTPServer:
+def create_server(port: int = 8000, host: str = "127.0.0.1") -> ThreadingHTTPServer:
     """Create (but do not start) the dashboard HTTP server."""
-    return ThreadingHTTPServer(("127.0.0.1", port), DashboardHandler)
+    httpd = ThreadingHTTPServer((host, port), DashboardHandler)
+    httpd.daemon_threads = True
+    LIVE_SESSION._server_port = httpd.server_address[1]
+    LIVE_SESSION._host_ip = _detect_local_ipv4()
+    return httpd
 
 
-def run(port: int = 8000, autostart: dict[str, Any] | None = None) -> None:
-    httpd = create_server(port)
-    print(f"XRL-IDARS Dashboard running at http://127.0.0.1:{port}/")
+def _warmup_models_async() -> None:
+    """Pre-warm Unified + CIC-IDS2017 + CSE-CIC-IDS2018 XGBoost/RF models in background."""
+    def _worker() -> None:
+        t0 = time.perf_counter()
+        status = DEFAULT_INFERENCE_SERVICE.warmup(("unified", "cicids2017", "cse2018"))
+        try:
+            LIVE_SESSION._get_engine()
+        except Exception:
+            pass
+        LIVE_SESSION._models_warmed = True
+        elapsed_ms = (time.perf_counter() - t0) * 1000.0
+        logger.info("Pre-warmed models in %.1f ms: %s", elapsed_ms, status)
+
+    threading.Thread(target=_worker, name="xrlids-model-warmup", daemon=True).start()
+
+
+def run(port: int = 8000, autostart: dict[str, Any] | None = None, host: str = "127.0.0.1") -> None:
+    httpd = create_server(port, host=host)
+    _warmup_models_async()
+    local_ip = _detect_local_ipv4()
+    print(f"XRL-IDARS Dashboard running at http://{host}:{port}/")
+    print(f"Host LAN IP: {local_ip} | OS: {sys.platform} | Raw-Socket Capture: {'READY' if PacketCaptureService.check_permissions() else 'NEEDS ADMIN/ROOT'}")
     if autostart is not None:
         result = LIVE_SESSION.start(**autostart)
         if result.get("error"):
@@ -2377,7 +2952,10 @@ def run(port: int = 8000, autostart: dict[str, Any] | None = None) -> None:
         else:
             print(f"Live session started: mode={result['mode']} benchmark={result.get('benchmark')} interface={result.get('interface') or '-'}")
     if not PacketCaptureService.check_permissions():
-        print("Note: no raw-socket permission — use the Sample stream mode, or restart with sudo for live capture.")
+        if sys.platform == "win32":
+            print("Note: live packet capture requires Administrator privileges (right-click PowerShell -> Run as Administrator).")
+        else:
+            print("Note: live packet capture requires root/CAP_NET_RAW (`sudo ./run.sh dashboard 8000` or `sudo setcap cap_net_raw,cap_net_admin=eip $(readlink -f .venv/bin/python)`).")
     print("Press Ctrl+C to stop.")
     try:
         httpd.serve_forever()
@@ -2390,7 +2968,14 @@ def run(port: int = 8000, autostart: dict[str, Any] | None = None) -> None:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="XRL-IDARS dashboard server (observational; no network mutations).")
     parser.add_argument("port", nargs="?", type=int, default=8000, help="HTTP port (default 8000)")
-    parser.add_argument("--live", action="store_true", help="Auto-start live interface capture (requires root / CAP_NET_RAW)")
+    parser.add_argument("--host", default="127.0.0.1", help="Bind address (default 127.0.0.1)")
+    parser.add_argument(
+        "--benchmark",
+        default="unified",
+        choices=["unified", "cicids2017", "cse2018", "unswnb15"],
+        help="Initial model benchmark (default: unified CIC-IDS2017 + CSE-CIC-IDS2018)",
+    )
+    parser.add_argument("--live", action="store_true", help="Auto-start live interface capture (requires root / CAP_NET_RAW or Windows Admin)")
     parser.add_argument("--iface", default=None, help="Interface for --live (default: first non-loopback)")
     parser.add_argument("--bpf", default=None, help='Optional capture filter, e.g. "tcp port 443"')
     parser.add_argument("--sample", action="store_true", help="Auto-start the paced Sample stream (no root required)")
@@ -2399,20 +2984,17 @@ def main(argv: list[str] | None = None) -> int:
 
     autostart: dict[str, Any] | None = None
     if args.live:
-        interface = args.iface
-        if not interface:
-            candidates = [name for name in available_interfaces() if name != "lo"]
-            interface = candidates[0] if candidates else None
-        autostart = {"mode": "live", "interface": interface, "bpf_filter": args.bpf}
+        interface = args.iface or _default_live_interface()
+        autostart = {"mode": "live", "interface": interface, "bpf_filter": args.bpf, "benchmark": args.benchmark}
     elif args.sample:
-        autostart = {"mode": "sample", "bpf_filter": args.bpf}
+        autostart = {"mode": "sample", "bpf_filter": args.bpf, "benchmark": args.benchmark}
     elif args.stream:
-        autostart = {"mode": "dataset", "dataset_category": "mixed", "benchmark": "cicids2017"}
+        autostart = {"mode": "dataset", "dataset_category": "mixed", "benchmark": args.benchmark}
     else:
         # Default: Research Evaluation Workbench mode (observational state; streams start on explicit user request)
         autostart = None
 
-    run(port=args.port, autostart=autostart)
+    run(port=args.port, autostart=autostart, host=args.host)
     return 0
 
 

@@ -1,19 +1,19 @@
 {
   "metadata": {
     "experiment_id": "EXP-P3I-ISOLATED-LAB-001",
-    "git_commit": "d28f358bd31d3aeba97455e0bd2617d626447dfa",
+    "git_commit": "5ff46339ba7fafb6edb350f39c1f3983f9fe4f82",
     "dataset_sha256": null,
     "feature_schema_hash": null,
     "seed": null,
-    "created_at": "2026-10-04T14:48:07.260679+00:00",
+    "created_at": "2026-11-24T00:51:07.938483+00:00",
     "software_environment": {
       "python_version": "3.14.4",
-      "platform": "Linux-7.0.0-38-generic-x86_64-with-glibc2.43",
+      "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43",
       "machine": "x86_64",
       "processor_count": null,
       "cuda_available": false,
       "cuda_version": null,
-      "git_commit": "d28f358bd31d3aeba97455e0bd2617d626447dfa",
+      "git_commit": "5ff46339ba7fafb6edb350f39c1f3983f9fe4f82",
       "packages": {
         "numpy": "2.5.3",
         "pandas": "3.0.6",
@@ -57,7 +57,7 @@
       "stage": 1,
       "name": "HOST_BASELINE_CAPTURE",
       "passed": true,
-      "duration_ms": 5.199,
+      "duration_ms": 13.228,
       "details": {
         "digest": "aaec733f8e2ffe2277eda36d871c2c187e5db2a14389fba89281f4626636c84f",
         "interfaces_count": 2,
@@ -68,7 +68,7 @@
       "stage": 2,
       "name": "LAB_NAMESPACE_CREATION",
       "passed": true,
-      "duration_ms": 8.092,
+      "duration_ms": 11.144,
       "details": {
         "lab_id": "LAB-ISOLATED-NETNS-01",
         "backend_mode": "VIRTUAL_ISOLATED_NETNS",
@@ -87,7 +87,7 @@
       "stage": 3,
       "name": "ISOLATION_VERIFICATION",
       "passed": true,
-      "duration_ms": 4.985,
+      "duration_ms": 6.661,
       "details": {
         "isolation_verified": true,
         "host_network_unmodified": true,
@@ -109,7 +109,7 @@
       "stage": 4,
       "name": "CONTROLLED_TRAFFIC_GENERATION",
       "passed": true,
-      "duration_ms": 0.405,
+      "duration_ms": 0.612,
       "details": {
         "packet_count": 100,
         "profile": "SYN_FLOOD_BURST",
@@ -121,7 +121,7 @@
       "stage": 5,
       "name": "PACKET_CAPTURE_INGESTION",
       "passed": true,
-      "duration_ms": 0.138,
+      "duration_ms": 0.227,
       "details": {
         "packets_captured": 100,
         "capture_errors": 0
@@ -131,7 +131,7 @@
       "stage": 6,
       "name": "FLOW_CONSTRUCTION",
       "passed": true,
-      "duration_ms": 1.026,
+      "duration_ms": 1.405,
       "details": {
         "flows_constructed": 50,
         "active_flows_remaining": 0
@@ -141,7 +141,7 @@
       "stage": 7,
       "name": "R10_FEATURE_EXTRACTION",
       "passed": true,
-      "duration_ms": 0.234,
+      "duration_ms": 0.5,
       "details": {
         "feature_dim": 10,
         "vector_sample": [
@@ -162,7 +162,7 @@
       "stage": 8,
       "name": "DETECTOR_INFERENCE",
       "passed": true,
-      "duration_ms": 84.527,
+      "duration_ms": 143.446,
       "details": {
         "threat_score": 0.043,
         "is_anomaly": false,
@@ -174,7 +174,7 @@
       "stage": 9,
       "name": "ACTUATOR_AUTHORIZATION_VALIDATION",
       "passed": true,
-      "duration_ms": 0.501,
+      "duration_ms": 0.484,
       "details": {
         "authorization_id": "AUTH-LAB-P3I-001",
         "eligibility_status": "READY",
@@ -186,7 +186,7 @@
       "stage": 10,
       "name": "UNAUTHORIZED_TARGET_REJECTION",
       "passed": true,
-      "duration_ms": 0.13,
+      "duration_ms": 0.161,
       "details": {
         "targets_tested": [
           "lo",
@@ -222,7 +222,7 @@
       "stage": 11,
       "name": "CONTROLLED_RESPONSE_APPLICATION",
       "passed": true,
-      "duration_ms": 0.246,
+      "duration_ms": 0.347,
       "details": {
         "transaction_id": "TX-0001",
         "target_host": "10.200.1.2",
@@ -234,7 +234,7 @@
       "stage": 12,
       "name": "RESPONSE_POST_VERIFICATION",
       "passed": true,
-      "duration_ms": 0.082,
+      "duration_ms": 0.065,
       "details": {
         "verified": true,
         "action": "RATE_LIMIT",
@@ -257,7 +257,7 @@
       "stage": 13,
       "name": "COMPENSATION_ROLLBACK",
       "passed": true,
-      "duration_ms": 0.086,
+      "duration_ms": 0.083,
       "details": {
         "success": true,
         "transaction_id": "TX-0001",
@@ -272,7 +272,7 @@
       "stage": 14,
       "name": "POST_ROLLBACK_VERIFICATION",
       "passed": true,
-      "duration_ms": 0.064,
+      "duration_ms": 0.046,
       "details": {
         "clean_state_verified": true,
         "restoration_digest_match": true
@@ -282,7 +282,7 @@
       "stage": 15,
       "name": "HOST_BASELINE_COMPARISON",
       "passed": true,
-      "duration_ms": 10.648,
+      "duration_ms": 13.336,
       "details": {
         "is_unmodified": true,
         "pre_digest": "aaec733f8e2ffe2277eda36d871c2c187e5db2a14389fba89281f4626636c84f",
@@ -300,7 +300,7 @@
       "stage": 16,
       "name": "DETERMINISTIC_LAB_CLEANUP",
       "passed": true,
-      "duration_ms": 0.269,
+      "duration_ms": 0.339,
       "details": {
         "cleanup_state": "CLEANED",
         "active": false

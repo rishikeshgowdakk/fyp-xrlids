@@ -218,6 +218,8 @@ class IsolatedLabEnvironment:
 
     def _probe_kernel_netns(self) -> bool:
         """Check if current process has root/CAP_NET_ADMIN to create physical kernel namespaces."""
+        if not hasattr(os, "geteuid"):
+            return False  # Linux kernel netns unavailable on Windows
         if os.geteuid() == 0:
             return True
         # Probe unshare or ip netns without error

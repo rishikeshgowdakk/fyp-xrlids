@@ -38,15 +38,27 @@ class LiveCaptureManager:
         pipeline: ActiveInferencePipeline | None = None,
         event_manager: EventManager | None = None,
         idle_timeout_s: float = 120.0,
+        streaming_snapshots: bool = True,
+        snapshot_interval_s: float = 1.0,
+        snapshot_packet_stride: int = 20,
     ) -> None:
         self.event_manager = event_manager or EventManager()
         self.pipeline = pipeline or ActiveInferencePipeline(event_manager=self.event_manager)
         self.idle_timeout_s = idle_timeout_s
+        self.streaming_snapshots = streaming_snapshots
+        self.snapshot_interval_s = snapshot_interval_s
+        self.snapshot_packet_stride = snapshot_packet_stride
 
         self.service: ScapyCaptureService | None = None
         self.receiver: NetnsPacketReceiver | None = None
         self.capture_mode: str = "INTERFACE"  # "INTERFACE" or "NETNS"
-        self.flow_builder = CanonicalFlowBuilder(idle_timeout_s=self.idle_timeout_s, icmp_idle_timeout_s=2.0)
+        self.flow_builder = CanonicalFlowBuilder(
+            idle_timeout_s=self.idle_timeout_s,
+            icmp_idle_timeout_s=2.0,
+            streaming_snapshots=self.streaming_snapshots,
+            snapshot_interval_s=self.snapshot_interval_s,
+            snapshot_packet_stride=self.snapshot_packet_stride,
+        )
 
         self._consumer_thread: threading.Thread | None = None
         self._stop_event = threading.Event()
@@ -111,7 +123,13 @@ class LiveCaptureManager:
                 queue_size=10000,
             )
             self.service = ScapyCaptureService(cfg)
-            self.flow_builder = CanonicalFlowBuilder(idle_timeout_s=self.idle_timeout_s)
+            self.flow_builder = CanonicalFlowBuilder(
+                idle_timeout_s=self.idle_timeout_s,
+                icmp_idle_timeout_s=2.0,
+                streaming_snapshots=self.streaming_snapshots,
+                snapshot_interval_s=self.snapshot_interval_s,
+                snapshot_packet_stride=self.snapshot_packet_stride,
+            )
             self._stop_event.clear()
             self.completed_flows.clear()
             self.threats_detected = 0
@@ -181,7 +199,13 @@ class LiveCaptureManager:
                 self.last_error = f"Failed to start netns capture worker: {helper_err}"
                 return False, self.last_error
 
-            self.flow_builder = CanonicalFlowBuilder(idle_timeout_s=self.idle_timeout_s, icmp_idle_timeout_s=2.0)
+            self.flow_builder = CanonicalFlowBuilder(
+                idle_timeout_s=self.idle_timeout_s,
+                icmp_idle_timeout_s=2.0,
+                streaming_snapshots=self.streaming_snapshots,
+                snapshot_interval_s=self.snapshot_interval_s,
+                snapshot_packet_stride=self.snapshot_packet_stride,
+            )
             self._stop_event.clear()
             self.completed_flows.clear()
             self.threats_detected = 0
@@ -280,6 +304,7 @@ class LiveCaptureManager:
     def _consumer_loop(self) -> None:
         """Continuously pulls packets from Scapy service queue and constructs flows."""
         assert self.service is not None
+        last_timeout_check = time.time()
 
         while not self._stop_event.is_set():
             # Check if capture service encountered fatal runtime socket error
@@ -295,12 +320,27 @@ class LiveCaptureManager:
                 try:
                     newly_completed = self.flow_builder.process_packet(pkt)
                     for flow in newly_completed:
+                        if not getattr(flow, "is_partial", False):
+                            self.completed_flows.append(flow)
+                        res = self.pipeline.process_flow(flow, source_mode="LIVE")
+                        if res.hybrid.is_attack or (not getattr(flow, "is_partial", False) and res.inference.attack_score >= 0.50):
+                            self.threats_detected += 1
+                except Exception as exc:
+                    logger.error("Error in live flow consumer: %s", exc)
+
+            # Periodically expire idle & half-open flows even during quiet intervals
+            now = time.time()
+            if now - last_timeout_check >= 0.5:
+                last_timeout_check = now
+                try:
+                    expired_flows = self.flow_builder.check_timeouts(now)
+                    for flow in expired_flows:
                         self.completed_flows.append(flow)
                         res = self.pipeline.process_flow(flow, source_mode="LIVE")
                         if res.hybrid.is_attack or res.inference.attack_score >= 0.50:
                             self.threats_detected += 1
                 except Exception as exc:
-                    logger.error("Error in live flow consumer: %s", exc)
+                    logger.error("Error evaluating timed-out flows in live consumer: %s", exc)
 
         with self._lock:
             if self.status == "RUNNING":

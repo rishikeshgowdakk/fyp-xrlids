@@ -130,3 +130,100 @@ def test_dashboard_server_devices_refresh_endpoints():
         server.shutdown()
         server.server_close()
 
+
+def test_device_tracker_network_switch_prunes_stale_devices():
+    """Verify that switching WiFi networks/hotspots updates network SSID and purges stale subnet devices."""
+    net_a = {
+        "interface": "wlo1",
+        "local_mac": "28:c5:d2:d5:1a:b5",
+        "local_ip": "10.110.8.99",
+        "subnet_cidr": "10.110.8.0/24",
+        "broadcast_ip": "10.110.8.255",
+        "gateway_ip": "10.110.8.156",
+        "gateway_mac": "0e:92:14:3a:11:8f",
+        "gateway_inferred": False,
+        "ssid": "rgkk",
+        "bssid": "0e:92:14:3a:11:8f",
+        "signal_dbm": -55,
+        "local_hostname": "test-laptop",
+        "arp": {"10.110.8.156": "0e:92:14:3a:11:8f"},
+    }
+
+    net_b = {
+        "interface": "wlo1",
+        "local_mac": "28:c5:d2:d5:1a:b5",
+        "local_ip": "192.168.0.109",
+        "subnet_cidr": "192.168.0.0/24",
+        "broadcast_ip": "192.168.0.255",
+        "gateway_ip": "192.168.0.1",
+        "gateway_mac": "f0:a7:31:f8:89:1c",
+        "gateway_inferred": False,
+        "ssid": "rgkkkk",
+        "bssid": "f0:a7:31:f8:89:1e",
+        "signal_dbm": -62,
+        "local_hostname": "test-laptop",
+        "arp": {"192.168.0.1": "f0:a7:31:f8:89:1c"},
+    }
+
+    with patch("xrlids.live.devices._inspect_system_network", return_value=net_a):
+        tracker = DeviceTracker.from_system("wlo1")
+
+    # Add neighbor on Subnet A
+    mock_neigh_a = {
+        "10.110.8.156": {"mac": "0e:92:14:3a:11:8f", "state": "REACHABLE"},
+        "10.110.8.100": {"mac": "11:22:33:44:55:66", "state": "REACHABLE"},
+    }
+    with patch("xrlids.live.devices._inspect_system_network", return_value=net_a), patch(
+        "xrlids.live.devices._read_neighbour_table", return_value=mock_neigh_a
+    ):
+        tracker.refresh_neighbours(force=True, probe=False)
+
+    snap_a = tracker.snapshot()
+    assert snap_a["network"]["ssid"] == "rgkk"
+    assert snap_a["network"]["gateway_ip"] == "10.110.8.156"
+    assert snap_a["network"]["local_ip"] == "10.110.8.99"
+    ips_a = {d["ip"] for d in snap_a["devices"]}
+    assert "10.110.8.156" in ips_a
+    assert "10.110.8.99" in ips_a
+    assert "10.110.8.100" in ips_a
+
+    # Now simulate switching to Subnet B (rgkkkk)
+    # The kernel ARP cache still contains stale entries for 10.110.8.x plus new entries for 192.168.0.x
+    mock_neigh_b = {
+        "10.110.8.156": {"mac": "0e:92:14:3a:11:8f", "state": "STALE"},
+        "10.110.8.100": {"mac": "11:22:33:44:55:66", "state": "STALE"},
+        "192.168.0.1": {"mac": "f0:a7:31:f8:89:1c", "state": "REACHABLE"},
+        "192.168.0.104": {"mac": "02:c9:58:ae:da:e8", "state": "REACHABLE"},
+    }
+    with patch("xrlids.live.devices._inspect_system_network", return_value=net_b), patch(
+        "xrlids.live.devices._read_neighbour_table", return_value=mock_neigh_b
+    ):
+        tracker.refresh_neighbours(force=True, probe=False)
+
+    snap_b = tracker.snapshot()
+    assert snap_b["network"]["ssid"] == "rgkkkk"
+    assert snap_b["network"]["gateway_ip"] == "192.168.0.1"
+    assert snap_b["network"]["local_ip"] == "192.168.0.109"
+
+    # Verify stale devices from 10.110.8.x are purged and ignored
+    ips_b = {d["ip"] for d in snap_b["devices"]}
+    assert "192.168.0.1" in ips_b
+    assert "192.168.0.109" in ips_b
+    assert "192.168.0.104" in ips_b
+    assert "10.110.8.156" not in ips_b
+    assert "10.110.8.100" not in ips_b
+    assert "10.110.8.99" not in ips_b
+
+    # Verify exactly one gateway router exists and has role gateway
+    gateways = [d for d in snap_b["devices"] if d["is_gateway"]]
+    assert len(gateways) == 1
+    assert gateways[0]["ip"] == "192.168.0.1"
+    assert gateways[0]["role"] == "gateway"
+
+    # Verify exactly one local host exists
+    locals_ = [d for d in snap_b["devices"] if d["is_local"]]
+    assert len(locals_) == 1
+    assert locals_[0]["ip"] == "192.168.0.109"
+    assert locals_[0]["role"] == "this_device"
+
+

@@ -2,107 +2,104 @@
 
 **Explainable Reinforcement Learning-Based Intrusion Detection and Autonomous Response System**
 
-**Thematic Area:** Cybersecurity, Privacy & Digital Trust  
-**Institution:** JSS Academy of Technical Education, Bengaluru — Dept. of Computer Science & Engineering  
-**Project Guide:** Dr. P. B. Mallikarjuna, Professor, Dept. of CSE  
-**Team Members:**
-- Rishikesh Gowda K K (`1JS23CS136`)
-- Sharanya M (`1JS23CS153`)
-- Sudarshan (`1JS23CS173`)
-- Suraj Rao G (`1JS23CS174`)
+**Author:** Rishikesh Gowda K K
 
-[![Tests](https://img.shields.io/badge/Tests-720%2B%20Passed-brightgreen)](tests/)
-[![Python](https://img.shields.io/badge/Python-3.12%20%7C%203.14-blue)](https://www.python.org/)
-[![License](https://img.shields.io/badge/License-Academic-lightgrey)](LICENSE)
-[![Architecture](https://img.shields.io/badge/Architecture-XGBoost%20Champion%20%2B%20RF%20Challenger%20%2B%20TreeSHAP%20%2B%20DQN-orange)](docs/architecture/SYSTEM_ARCHITECTURE.md)
-
-> **Operational Truth & Architecture Baseline:**
-> - **Full 79-Column (`R78`) & Live (`R10`) Champion Detector:** Trained end-to-end across all 8 progressive feature rungs (`R4`, `R10`, `R15`, `R20`, `R30`, `R45`, `R60`, `R78` — up to all **79 columns**: 78 predictive CICFlowMeter features + 1 `Label` column) on **100% of the clean populations** of **CIC-IDS2017** (`1,775,411` flows) and **CSE-CIC-IDS2018** (`4,145,235` flows). **XGBoost (`models/xgboost/`)** is promoted as the **Primary Production Champion** (`99.89%` accuracy / `0.9970` F1 / `0.04%` FPR on CIC-IDS2017 `R78`; `98.97%` accuracy / `0.9678` F1 / `0.02%` FPR on CSE-CIC-IDS2018 `R78`; `98.30%` accuracy / `0.9553` F1 on live `R10`), with **Random Forest (`models/rf/`)** retained as the **Audit Challenger** (`99.85%` on CIC-IDS2017 `R78`, `98.64%` on CSE-CIC-IDS2018 `R78`).
-> - **Decommissioned Legacy Sequence Fusion:** Legacy LSTM and convex score-fusion paths have been formally retired due to zero sequential order gain on tabular flow exports and cold-start window blindness.
-> - **Mode Distinction:** LIVE, PCAP, SAMPLE, and RESEARCH modes are explicitly separated across the backend and dashboards. Research benchmark results are never presented as live detection results.
+[![Python](https://img.shields.io/badge/Python-3.11%20%7C%203.12%20%7C%203.14-blue)](https://www.python.org/)
+[![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20Windows-lightgrey)](#quick-start-linux--windows)
+[![Model](https://img.shields.io/badge/Champion-Unified%20XGBoost%20(98.14%25%20Acc)-brightgreen)](#verified-model-performance)
+[![Architecture](https://img.shields.io/badge/Pipeline-XGBoost%20%2B%20Rules%20%2B%20TreeSHAP%20%2B%20Dueling%20DQN-orange)](#system-architecture)
+[![License](https://img.shields.io/badge/License-MIT-informational)](LICENSE)
 
 ---
 
-## 🎬 Open Day 2026 Exhibition Video & Demonstration
+## Overview
 
-| Demonstration Artifact | Resource / Direct Link | Description |
-| :--- | :---: | :--- |
-| **Official Demo Video** | [▶️ Watch Demo MP4 (98s)](artifacts/open_day_2026/XRL_IDARS_Open_Day_Demo.mp4) | Full HD 1080p 30 FPS video with professional natural-pace voiceover |
-| **Demonstration Script** | [📄 Video Storyboard & Script](artifacts/open_day_2026/VIDEO_SCRIPT.md) | Word-for-word 7-scene narration and millisecond synchronization index |
-| **Recording & QA Report** | [📊 Recording QA Report](artifacts/open_day_2026/RECORDING_REPORT.md) | Full audit of live backend execution, Scapy ingestion, and model checkpoints |
-| **Synchronized Subtitles** | [💬 Subtitles (SRT)](artifacts/open_day_2026/XRL_IDARS_Subtitles.srt) | Standard SubRip subtitle track with precise timestamps |
-| **Poster QR Code** | [📱 QR Code Image](artifacts/open_day_2026/QR_CODE_DEMO_VIDEO.png) | High-resolution QR Code linking to repository video deliverables |
-| **Video Thumbnail** | [🖼️ 1080p Thumbnail](artifacts/open_day_2026/THUMBNAIL.png) | High-resolution poster title card and institutional branding |
+**XRL-IDARS** is a cross-platform (Linux & Windows) network intrusion detection and bounded autonomous response platform built to augment Tier-1 SOC operations. It combines four decoupled components into a real-time, explainable, safety-gated pipeline:
+
+1. **Hybrid Perception Engine:** Runs a **Unified Cross-Dataset XGBoost Champion** (paired with a **Random Forest Audit Challenger**) in parallel with a **Deterministic RFC & Multi-Flow Rule Engine** — catching both volumetric/protocol floods (SYN/UDP/ICMP floods, port scans) and single-flow behavioral anomalies (application-layer DoS, Slowloris, GoldenEye, Bot, Infiltration).
+2. **Real-Time Explainability (`Native TreeSHAP`):** Computes exact local feature attributions ($\sum \phi_i = f(x) - E[f(x)]$) per flagged flow in milliseconds, eliminating black-box alert triage.
+3. **Causal Reinforcement Learning (`6D Dueling DQN`):** Evaluates a 6-dimensional causal state vector $\mathbf{s}_t = [S_t, \Delta S_t, N_{\text{alert}}, a_{t-1}, c_t, v_t]$ to recommend proportional containment (`ALLOW`, `ALERT`, `RATE_LIMIT`, `ISOLATE`).
+4. **Deterministic Safety Shield:** Enforces critical-host exemptions (gateway, DNS, localhost), oscillation cooldowns, a 5% subnet blast-radius circuit breaker, and advisory dry-run execution by default so autonomous actions cannot disrupt critical infrastructure.
+
+---
+
+## System Architecture
 
 <p align="center">
-  <a href="artifacts/open_day_2026/XRL_IDARS_Open_Day_Demo.mp4">
-    <img src="artifacts/open_day_2026/THUMBNAIL.png" alt="XRL-IDARS Open Day 2026 Video Demonstration" width="750" style="border-radius: 8px; box-shadow: 0 4px 20px rgba(0,0,0,0.5);">
-  </a>
-  <br>
-  <em>Official JSSATE Bengaluru Exhibition Demonstration (97.80s &bull; Full HD 1080p &bull; Voiceover &bull; Subtitles Available)</em>
+  <img src="docs/assets/operational_architecture.png" alt="XRL-IDARS Operational Architecture" width="900">
 </p>
 
----
+```text
+Wire / PCAP ──▶ Bidirectional Flow Engine ──▶ R10 Features ──┬──▶ Unified XGBoost (+ RF) ──┐
+                                                             │                             ├──▶ Hybrid Verdict ──▶ Native TreeSHAP
+                                                             └──▶ Deterministic Rules ─────┘                            │
+                                                                                                                        ▼
+                                                              SOC Operations Console ◀── Deterministic Safety Shield ◀── 6D Dueling DQN
+```
 
-## Start Here
-
-| Document | What it covers |
-|---|---|
-| [Full 79-Column ML Lifecycle](docs/ENTERPRISE_ML_TRAINING_79COL_LIFECYCLE.md) | Full-population (`R4` $\to$ `R78`, 79 columns) progressive ML training & evaluation |
-| [Practical Model Audit Report](docs/AUDIT_REPORT_2026-11-01.md) | Independent forensic & code-level authenticity audit of all trained models |
-| [System Architecture](docs/architecture/SYSTEM_ARCHITECTURE.md) | Authoritative operational pipeline, data flows, and safety boundaries |
-| [Implementation Status](docs/IMPLEMENTATION_STATUS.md) | 21-component master status scorecard and verification evidence |
-| [Comprehensive Test Report](docs/TEST_REPORT.md) | Authoritative test suite progression and coverage |
-| [Model Selection](docs/MODEL_SELECTION.md) | Formal champion selections across all ML and RL categories |
-| [Feature Engineering Study](docs/FEATURE_ENGINEERING_STUDY.md) | Empirical evaluation across progressive feature rungs ($R_4 \to R_{78}$) |
-| [XGBoost vs Random Forest](docs/WHY_XGBOOST.md) | Reconciled empirical cross-dataset comparison and latency analysis |
-| [Autonomous Response Validation](docs/AUTONOMOUS_RESPONSE_VALIDATION.md) | DQN audit, 6D causal state vector, and closed-loop transition verification |
-| [Final Engineering Acceptance](docs/FINAL_ENGINEERING_ACCEPTANCE.md) | Definitive technical acceptance audit, safety rules, and execution evidence |
-| [Exhibition & Viva Guide](docs/academic/VIVA_PREPARATION.md) | 15 detailed questions and answers for academic project defense |
-
----
-
-## 1. Project Overview & Motivation
-
-Traditional Network Intrusion Detection Systems (NIDS) suffer from three critical bottlenecks:
-1. **Opaque "Black-Box" Decisions**: Deep neural network detectors provide high detection rates but fail to explain why a packet flow was flagged, forcing security analysts to sift through thousands of uncontextualized alerts.
-2. **The Temporal Sequence Dilemma**: Many recent academic proposals apply complex recurrent neural networks (LSTMs, GRUs) to network intrusion detection. However, empirical evaluation demonstrates that maintaining stateful per-host sequence buffers introduces severe **cold-start blindness** (flows 1 to 4 remain undetected) and exposes the NIDS to **state-exhaustion denial of service**, with negligible accuracy gains over tabular tree ensembles ($+0.19\%$ F1).
-3. **Risks of Autonomous Mitigation**: Unconstrained reinforcement learning agents can isolate critical network infrastructure (gateways, DNS) or induce mass network blackouts during spoofed flood attacks.
-
-**XRL-IDARS resolves these bottlenecks** by employing a high-throughput **XGBoost Primary Production Champion** (`< 1.6 ms` inference, `99.89%` detection, `< 0.04%` false-positive rate) paired with a **Random Forest Audit Challenger**, providing real-time **TreeSHAP** local explanations, and deploying a **Causal Dueling Deep Q-Network (DQN)** for closed-loop response governed by a deterministic safety gate.
+### Live SOC Operations Console Features
+- **Three Traffic Sources:**
+  - **Live Network Capture (`Real Wire`):** Passive raw-socket sniffing across active Wi-Fi/Ethernet and loopback interfaces (`any` on Linux, Npcap/IPv4 raw sockets on Windows) with live passive LAN/Wi-Fi device discovery.
+  - **Official Raw PCAP (`CSE-CIC-IDS2018 AWS`):** Verbatim, unmodified raw wire packets sliced directly from the public AWS Open Data `s3://cse-cic-ids2018` archive (`Benign`, `DoS-GoldenEye`, `DoS-Slowloris`).
+  - **Combined PCAP Replay (`CIC-2017 + CSE-2018`):** Held-out multi-dataset flow replay spanning both CIC-IDS2017 and CSE-CIC-IDS2018.
+- **On-the-Fly Detection Engine Switch:** Toggle live between **`Hybrid (XGBoost + Rules)`**, **`ML Only (XGBoost)`**, and **`Rules Only (Deterministic)`** without restarting capture.
+- **Pinned Threat Queue:** Dedicated ML and Rule alert buffers with **`Attacks Only` / `All Flows`** filtering so background traffic never pushes detected threats off-screen.
+- **Click-to-Inspect Decision Card:** Displays detector posteriors (XGBoost + RF), matched rules, Native TreeSHAP feature waterfall, 6D causal state vector, live Dueling DQN Q-values, and Safety Shield status.
 
 ---
 
-## 2. Approved Operational Architecture
+## Verified Model Performance
 
-<p align="center">
-  <img src="docs/assets/operational_architecture.png" alt="XRL-IDARS Approved Operational Architecture Flowchart" width="900" style="border-radius: 10px; box-shadow: 0 4px 24px rgba(0,0,0,0.45);">
-</p>
+### 1. Unified Cross-Dataset Live Model (`R10` — 10 Real-Time Flow Features)
+Trained on **`6,054,970`** pooled clean training flows from **CIC-IDS2017 + CSE-CIC-IDS2018** with strict zero-leakage per-dataset `60/20/20` splits and evaluated on **`2,018,324`** held-out test flows (`models/xgboost/xgboost_unified.json`):
 
-### Separation of Concerns:
-- **Detection Model (Perception):** Estimates binary threat posterior $P(\text{ATTACK}) \in [0, 1]$ using the XGBoost production champion (or Random Forest audit challenger).
-- **TreeSHAP (Explainability):** Explains the tree-based detector's local feature attributions ($\sum \phi_i = f(x) - E[f(x)]$). It does not explain the DQN policy.
-- **Dueling DQN (Response):** Recommends optimal response action from a 6D causal state vector $\mathbf{s}_t = [S_t, \Delta S_t, N_{\text{alert}}, a_{t-1}, c_t, v_t] \in \mathbb{R}^6$ conditioned on the detector's probability stream.
-- **Safety Gate (Shielding):** Enforces critical host exemptions, 30s cooldown, 5% blast-radius circuit breaker, and advisory dry-run mode (0 uncommanded kernel mutations).
+| Evaluation Split | Test Flows | Model | Accuracy | Precision | Recall | F1-Score | ROC-AUC | FPR | Median Latency |
+| :--- | :---: | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Combined Held-Out Test** | `2,018,324` | **Unified XGBoost (Champion)** | **98.14%** | **94.84%** | **90.18%** | **0.9245** | **0.9919** | **0.82%** | **0.38 ms** |
+| **Combined Held-Out Test** | `2,018,324` | Random Forest (Challenger) | 97.26% | 87.35% | 92.11% | 0.8967 | 0.9901 | 2.23% | 5.96 ms |
+| **CIC-IDS2017 Held-Out** | `355,865` | **Unified XGBoost (Champion)** | **97.75%** | 91.50% | **96.64%** | **0.9400** | **0.9962** | 2.00% | **0.38 ms** |
+| **CSE-CIC-IDS2018 Held-Out** | `1,662,459` | **Unified XGBoost (Champion)** | **98.23%** | **95.98%** | 88.10% | **0.9187** | **0.9899** | **0.58%** | **0.38 ms** |
+
+### 2. Full 79-Column Offline Benchmark (`R78` — 78 Predictive CICFlowMeter Features)
+
+| Model | Dataset Held-Out Split | Accuracy | Precision | Recall | F1-Score | FPR | CPU Latency |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **XGBoost (Champion)** | CIC-IDS2017 (`355,083` flows) | **99.89%** | **99.83%** | 99.58% | **0.9970** | **0.04%** | **1.57 ms** |
+| **XGBoost (Champion)** | CSE-CIC-IDS2018 (`829,047` flows) | **98.97%** | **99.88%** | 93.86% | **0.9678** | **0.02%** | **1.08 ms** |
+| Random Forest (Challenger) | CIC-IDS2017 (`355,083` flows) | 99.85% | 99.59% | 99.63% | 0.9961 | 0.10% | 28.00 ms |
+| Random Forest (Challenger) | CSE-CIC-IDS2018 (`829,047` flows) | 98.64% | 97.10% | 94.56% | 0.9581 | 0.54% | 26.22 ms |
+
+### 3. Autonomous Response Policy (`6D Causal Dueling DQN`)
+Evaluated across **`698,211`** held-out test flows conditioned on the XGBoost probability stream:
+
+| Evaluation Partition | Flows | Auto-Resolution | Attack Containment | Benign Clearance | False Quarantine Rate | Policy Cost |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **CIC-IDS2017 Held-Out** | `355,865` | **98.05%** | **99.02%** | **97.83%** | **0.001%** | `1.67` (vs `18.21` baseline) |
+| **CIC-IDS2017 Full (R78)** | `100,000` | **99.93%** | **99.71%** | **99.96%** | **0.000%** | `0.74` (vs `11.07` baseline) |
+| **CSE-CIC-IDS2018 Full (R78)** | `100,000` | **97.97%** | **96.12%** | **99.92%** | **0.000%** | `5.21` (vs `51.25` baseline) |
+| **Policy Validation Split** | `142,346` | **98.22%** | **96.50%** | **98.75%** | **0.024%** | `2.43` (vs `24.80` baseline) |
+| **Aggregate Held-Out** | **`698,211`** | **98.54% Avg** | **97.84% Avg** | **99.12% Avg** | **< 0.007%** | **> 10x Cost Reduction** |
 
 ---
 
-## 3. Feature Contracts & Dataset Scope
+## Feature Contracts
 
-- **Dataset Scope (2 Datasets)**: Full-population models are trained and evaluated strictly on **CIC-IDS2017** (`1.77M` flows) and **CSE-CIC-IDS2018** (`4.14M` flows). **UNSW-NB15 is strictly excluded** from 79-column models because its exporter lacks the required 78 CICFlowMeter feature vectors.
-- **$R_{78}$ (Full 79-Column / 78 Predictive Features Contract):** Complete feature contract spanning all statistical flow dynamics, inter-arrival times, packet length distributions, and bidirectional flag ratios (78 features + 1 `Label` column).
-- **$R_{10}$ (Line-Rate Live 10-Feature Contract):** Used for real-time live network capture and line-rate micro-benchmarking:
+Defined canonically in [src/xrlids/features/definitions.py](src/xrlids/features/definitions.py):
+
+- **`R10` (Live Line-Rate Contract — 10 features):**
   `flow_duration_ms`, `flow_packets_per_s`, `flow_bytes_per_s`, `packet_length_mean`, `packet_length_std`, `syn_count`, `ack_count`, `rst_count`, `fin_count`, `syn_ack_ratio`.
-- **$R_4$ (Degraded 4-Feature Contract):** Used strictly for historical benchmark compatibility on UNSW-NB15:
-  `flow_duration_ms`, `flow_packets_per_s`, `flow_bytes_per_s`, `packet_length_mean`.
-
-The exact feature schemas and ordering are defined in `src/xrlids/features/definitions.py`. A model must always be paired with its matching train-fitted preprocessor.
+- **`R78` (Offline Full-Population Contract — 78 predictive features + `Label`):**
+  Complete CICFlowMeter bidirectional statistical feature set for CIC-IDS2017 and CSE-CIC-IDS2018.
 
 ---
 
-## 4. Quick Start Guide
+## Quick Start (Linux & Windows)
 
-### 1. Installation & Environment Setup
+### Prerequisites
+- Python `3.11+`
+- For live wire capture: `sudo` / `CAP_NET_RAW` on Linux, or an Administrator terminal (+ [Npcap](https://npcap.com/) for L2 sniffing) on Windows. PCAP replay modes work without elevated privileges on both OSes.
+
+### Linux
 ```bash
 git clone https://github.com/rishikeshgowdakk/fyp-xrlids.git
 cd fyp-xrlids
@@ -112,142 +109,105 @@ source .venv/bin/activate
 pip install --upgrade pip
 pip install -r requirements.txt
 pip install -e ".[dev]"
+
+# Launch SOC Operations Console (port 8000):
+# - With live raw-socket wire capture:
+sudo ./run.sh dashboard 8000
+# - Or PCAP replay only (no sudo needed):
+./run.sh dashboard 8000
 ```
 
-### 2. Verify System & Model Integrity (One-Command Exhibition Verification)
-```bash
-.venv/bin/python scripts/verify_fresh_clone_exhibition.py
-```
-*Expected Result:* **12/12 canonical model checkpoints verified (SHA-256 integrity), PCAP ingestion confirmed, API endpoints live, safety gates verified, OVERALL VERDICT: PASS**.
+### Windows (PowerShell or Command Prompt)
+```powershell
+git clone https://github.com/rishikeshgowdakk/fyp-xrlids.git
+cd fyp-xrlids
 
-### 3. Run Complete Verification Test Suite
-```bash
-.venv/bin/pytest tests/ -v -ra --tb=short
-```
-*Expected Result:* **700+ passed, 0 failed, 100% pass rate**.
+py -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install --upgrade pip
+pip install -r requirements.txt
+pip install -e ".[dev]"
 
-### 4. Optional: PostgreSQL Persistent Event Storage
-By default, XRL-IDARS operates fully offline with an in-memory ring buffer and append-only JSONL audit logging (`XRLIDS_STORAGE_MODE=memory` or `auto`).
-To enable persistent PostgreSQL event storage across application restarts:
+# Launch SOC Operations Console (run as Administrator for live capture):
+.\run.ps1 dashboard 8000
+# or:
+run.bat dashboard 8000
+```
+
+Open **`http://127.0.0.1:8000`** in your browser.
+
+---
+
+## Validation & Testing
+
+### 1. Run Unit & Integration Tests
 ```bash
-# Launch PostgreSQL via Docker Compose:
+.venv/bin/pytest tests/unit/test_dashboard_server.py tests/unit/test_streaming_flow_engine.py tests/unit/test_unified_and_windows_support.py -v
+```
+
+### 2. Localhost Live ML Validation (`127.0.0.1` Only)
+Verify real-time `XGBOOST` detection + Native TreeSHAP + Dueling DQN over live OS loopback sockets without touching external hosts:
+```bash
+# With the dashboard running in Live Network Capture mode:
+.venv/bin/python scripts/demo/local_http_ml_check.py --flows 10 --hold 6.2
+```
+
+### 3. Optional PostgreSQL Event Storage
+By default, XRL-IDARS runs fully self-contained with an in-memory ring buffer and JSONL audit logs. To enable persistent PostgreSQL storage:
+```bash
 docker compose up -d postgres
-
-# Or configure environment variables for an existing PostgreSQL instance:
-export POSTGRES_HOST=localhost
-export POSTGRES_PORT=5432
-export POSTGRES_DB=xrlids
-export POSTGRES_USER=xrlids_user
-export POSTGRES_PASSWORD=your_password
 export XRLIDS_STORAGE_MODE=auto
+```
+See [docs/database/POSTGRES_SETUP.md](docs/database/POSTGRES_SETUP.md) for configuration details.
 
-# See detailed documentation in docs/database/POSTGRES_SETUP.md
+---
+
+## Project Structure
+
+```text
+fyp-xrlids/
+├── dashboard/                  # Real-time SOC Operations Console (HTTP/SSE server + UI)
+├── src/xrlids/
+│   ├── capture/                # Cross-platform packet capture services
+│   ├── demo/                   # Flow engine, PCAP reader, live monitor & response loop
+│   ├── features/               # Canonical R10 & R78 feature definitions
+│   ├── live/                   # Live wire capture, flow builder & passive device discovery
+│   ├── models/                 # Unified inference service (XGBoost, RF, TreeSHAP)
+│   ├── response/               # 6D causal state builder, Dueling DQN & Safety Shield
+│   └── rules/                  # Deterministic RFC & multi-flow correlation rules
+├── models/                     # Trained Unified XGBoost, RF, R78, and Dueling DQN artifacts
+├── data/demo/                  # Official CSE-CIC-IDS2018 raw PCAP slice & combined replay PCAP
+├── scripts/                    # Training pipelines, PCAP builders & localhost ML validation harness
+├── docs/                       # Architecture specs, evaluation reports & setup guides
+├── tests/                      # Unit and integration test suites
+├── run.sh / run.bat / run.ps1  # Cross-platform Linux & Windows launchers
+└── docker-compose.yml          # Optional PostgreSQL persistence stack
 ```
 
-### 5. Launch SOC Operations Console
-```bash
-# Launch the Interactive SOC Operations Console (Port 8000):
-.venv/bin/python dashboard/server.py 8000
+---
 
-# Or using the convenience launcher:
-.venv/bin/python scripts/demo/run_dashboard.py
-```
-Access the operational console at: **`http://localhost:8000`**
+## Documentation
 
-### 6. Run Calibrated Attack Demonstrations
-In an additional terminal window:
-```bash
-# Benign HTTP/ICMP Traffic Simulation:
-.venv/bin/python scripts/demo/run_scapy_simulation.py --scenario scenario_a_benign --explain
-
-# Volumetric TCP SYN Burst Attack Simulation:
-.venv/bin/python scripts/demo/run_scapy_simulation.py --scenario scenario_c_syn_burst --explain
-
-# Complete Real End-to-End Operational Pipeline Demonstration:
-.venv/bin/python scripts/demo/run_integrated_pipeline_demo.py
-```
+| Document | Scope |
+| :--- | :--- |
+| [System Architecture](docs/architecture/SYSTEM_ARCHITECTURE.md) | End-to-end operational pipeline, data flows, and safety boundaries |
+| [Full 79-Column ML Lifecycle](docs/ENTERPRISE_ML_TRAINING_79COL_LIFECYCLE.md) | Progressive feature rung (`R4` → `R78`) training and held-out evaluation |
+| [Model Selection](docs/MODEL_SELECTION.md) | Champion selection rationale across tabular ML and RL models |
+| [XGBoost vs Random Forest](docs/WHY_XGBOOST.md) | Cross-dataset accuracy, FPR, and single-flow latency comparison |
+| [Autonomous Response Validation](docs/AUTONOMOUS_RESPONSE_VALIDATION.md) | 6D causal Dueling DQN verification and safety-gate audit |
+| [PostgreSQL Setup](docs/database/POSTGRES_SETUP.md) | Optional persistent audit log storage configuration |
 
 ---
 
-## 5. Verified Model Performance & Production Champion
+## Security, Ethics & Operational Boundaries
 
-Every metric reported below is derived from direct test execution on frozen held-out test splits:
-
-| Model | Evaluation Dataset | Input Contract | Accuracy | Precision | Recall | F1-Score | False Alarms (FPR) | Single-Flow CPU Latency | Status |
-| :--- | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **XGBoost (Production Champion)** | CIC-IDS2017 Held-Out ($N=355,083$) | R78 (78 features) | **$99.89\%$** | **$99.83\%$** | $99.58\%$ | **$0.9970$** | **$0.04\%$ (115 FP)** | **$1.57\,\text{ms}$** | **PROMOTED CHAMPION** |
-| **XGBoost (Production Champion)** | CSE-CIC-IDS2018 Held-Out ($N=829,047$) | R78 (78 features) | **$98.97\%$** | **$99.88\%$** | $93.86\%$ | **$0.9678$** | **$0.02\%$ (150 FP)** | **$1.08\,\text{ms}$** | **PROMOTED CHAMPION** |
-| **XGBoost (Line-Rate)** | CIC-IDS2017 Held-Out ($N=355,083$) | R10 (10 features) | $98.30\%$ | $94.18\%$ | $96.91\%$ | $0.9553$ | $1.40\%$ | **$1.17\,\text{ms}$** | **OPERATIONAL** |
-| **XGBoost (Line-Rate)** | CSE-CIC-IDS2018 Held-Out ($N=829,047$) | R10 (10 features) | $95.02\%$ | $95.73\%$ | $74.56\%$ | $0.8383$ | **$0.65\%$** | **$0.56\,\text{ms}$** | **OPERATIONAL** |
-| **Random Forest (Baseline)** | CIC-IDS2017 Held-Out ($N=355,083$) | R78 (78 features) | $99.85\%$ | $99.59\%$ | $99.63\%$ | $0.9961$ | $0.10\%$ (274 FP) | $28.00\,\text{ms}$ | Baseline Comparator |
-| **Random Forest (Baseline)** | CSE-CIC-IDS2018 Held-Out ($N=829,047$) | R78 (78 features) | $98.64\%$ | $97.10\%$ | $94.56\%$ | $0.9581$ | $0.54\%$ (3,752 FP) | $26.22\,\text{ms}$ | Baseline Comparator |
-
-> [!NOTE]
-> **Dataset Scope (2 Datasets)**:
-> Full-population 79-column models and Dueling DQN response agents are trained and evaluated strictly on **CIC-IDS2017** (`1.77M` flows) and **CSE-CIC-IDS2018** (`4.14M` flows). **UNSW-NB15 is strictly excluded** from the 79-column models because its Argus/Zeek exporter lacks the required 78 CICFlowMeter feature vectors.
-
-### Why XGBoost Was Promoted Over Random Forest:
-- **Massive Reduction in False Alarms**: XGBoost reduces false alarms by **`58.0%` on CIC-IDS2017** (115 vs. 274 FP) and **`96.0%` on CSE-CIC-IDS2018** (150 vs. 3,752 FP), drastically cutting alert fatigue for Tier-1 analysts.
-- **Line-Rate CPU Latency**: Evaluates in **`0.56 ms` to `1.57 ms`** per flow (18x to 24x faster than Random Forest's 26–28 ms), achieving **`3,683` to `3,748` flows/s**.
-- **Multiclass Attack Attribution**: Attains **`98.98%`** multiclass attribution on CSE-CIC-IDS2018 (where Random Forest drops to 77.83%).
-- **L1 SOC Autonomous Resolution**: Coupled with the Causal Dueling DQN, it achieves **`97.97%` to `99.93%` autonomous resolution** across 698,211 held-out test flows.
-
-### Tier-1 (L1) SOC Autonomous Response Benchmark (Dueling DQN)
-
-The Dueling DQN response agent was evaluated across **`698,211`** held-out flows conditioned on the XGBoost Champion probability stream, verifying end-to-end automation of the Tier-1 SOC triage workflow:
-
-| Evaluation Partition | Flow Population | L1 SOC Auto-Resolution | Attack Containment | Benign Clearance | False Quarantine Rate (FQR) | Normalized Policy Cost |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **CIC-IDS2017 Held-Out Test** | $355,865$ | **$98.05\%$** | **$99.02\%$** | **$97.83\%$** | **$0.001\%$** | **$1.67$** (vs. $18.21$ baseline) |
-| **CIC-IDS2017 Full Test (R78)** | $100,000$ | **$99.93\%$** | **$99.71\%$** | **$99.96\%$** | **$0.000\%$** | **$0.74$** (vs. $11.07$ baseline) |
-| **CSE-CIC-IDS2018 Full Test (R78)** | $100,000$ | **$97.97\%$** | **$96.12\%$** | **$99.92\%$** | **$0.000\%$** | **$5.21$** (vs. $51.25$ baseline) |
-| **Policy Validation Split ($D_{\text{pol\_val}}$)** | $142,346$ | **$98.22\%$** | **$96.50\%$** | **$98.75\%$** | **$0.024\%$** | **$2.43$** (vs. $24.80$ baseline) |
-| **Total Evaluated Held-Out Flows** | **$698,211$** | **$98.54\%$ (Avg)** | **$97.84\%$ (Avg)** | **$99.12\%$ (Avg)** | **$< 0.007\%$** | **$> 10\times$ Cost Reduction** |
-
-> [!TIP]
-> **Real-World SOC Workload Impact**:
-> By automatically clearing benign flows with `MONITOR` (99.12% precision) and containing malicious threats with calibrated `RATE_LIMIT` / `ISOLATE` actions (97.84% containment), the Dueling DQN eliminates **`98.54%` of routine triage overhead**, comfortably surpassing the 80%–90% target while safely holding the False Quarantine Rate below `0.01%`.
+- **SOC Co-Pilot Design:** XRL-IDARS is built to augment Tier-1 analysts (fast triage, explainable local attributions, bounded containment), not to remove human oversight in production networks.
+- **Advisory by Default:** Automated mitigations default to dry-run advisory mode with zero uncommanded host firewall mutations.
+- **Payload Privacy:** Only packet headers and statistical flow metadata are inspected; encrypted application payloads are never decrypted or stored.
+- **Research Throughput Scope:** Python-space packet capture targets ~2,000–5,000 pps on commodity CPUs for algorithmic evaluation and interactive monitoring rather than 10 Gbps hardware ASIC line rates.
 
 ---
 
-## 6. Research & Viva Documentation Hub
+## License
 
-Comprehensive academic runbooks for final-year thesis evaluation and project defense:
-
-- [🎓 **Viva Defense & Interview Preparation (15 Q&As)**](docs/academic/VIVA_PREPARATION.md)
-- [📋 **Final-Year Project Report Guide**](docs/academic/PROJECT_REPORT_GUIDE.md)
-- [⏱️ **5–10 Minute Live Demonstration Script**](docs/academic/DEMO_SCRIPT.md)
-- [🏆 **Formal Project Contributions & Novelty**](docs/academic/PROJECT_CONTRIBUTIONS.md)
-- [🔬 **Dataset Feasibility & Eligibility Audit**](docs/evaluation/DATASET_ELIGIBILITY.md)
-- [⚖️ **Random Forest vs. LSTM Reconciliation**](docs/evaluation/RF_VS_LSTM.md)
-- [⚡ **Empirical Latency Benchmark Report**](docs/evaluation/LATENCY_BENCHMARK.md)
-- [🧪 **End-to-End System Validation Evidence**](docs/testing/END_TO_END_VALIDATION.md)
-
----
-
-## 7. Research Integrity Rules
-
-1. Keep train, validation, and test partitions strictly isolated.
-2. Tune models and thresholds on validation data; use the test split once for final reporting.
-3. Report each dataset separately because R10 and R4 are different contracts and populations.
-4. Report precision, recall, F1, PR-AUC, ROC-AUC, false-positive rate, latency, and artifact size; do not rely on accuracy alone.
-5. Record dataset version, source files, split manifest/hash, feature order, preprocessing artifact, model parameters, random seed, software versions, and artifact checksum.
-6. Distinguish implemented, unit-tested, integration-tested, empirically reproduced, and operationally enabled features.
-7. Never label an advisory recommendation as an executed mitigation without execution and post-action verification evidence.
-
----
-
-## 8. Security, Ethics & Limitations
-
-- **Advisory by Default:** All automated mitigations operate in dry-run mode to ensure zero uncommanded host network disruption.
-- **Throughput Boundary:** Scapy Python-space packet capture is bounded at $\approx 2,000 \to 5,000\,\text{pps}$ on commodity CPUs. It is an algorithmic research platform, not a 10 Gbps hardware ASIC appliance.
-- **Payload Privacy:** The system inspects only packet headers and statistical flow intervals, preserving user data privacy without decrypting application payloads.
-
----
-
-## 9. References
-
-1. **Lundberg, S. M., & Lee, S.-I.** (2017). *A Unified Approach to Interpreting Model Predictions*. Advances in Neural Information Processing Systems (NeurIPS 2017).
-2. **Grinsztajn, L., Oyallon, E., & Varoquaux, G.** (2022). *Why tree-based models still outperform deep learning on tabular data*. Advances in Neural Information Processing Systems (NeurIPS 2022).
-3. **Alshiekh, M., et al.** (2018). *Safe Reinforcement Learning via Shielding*. AAAI Conference on Artificial Intelligence (AAAI 2018).
-4. **Sharafaldin, I., Lashkari, A. H., & Ghorbani, A. A.** (2018). *Toward Generating a New Intrusion Detection Dataset and Intrusion Traffic Characterization*. ICISSP.
+Released under the [MIT License](LICENSE).

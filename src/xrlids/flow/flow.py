@@ -57,6 +57,43 @@ class Flow:
     has_syn_rst: bool = False
     has_null_flags: bool = False
     has_xmas_flags: bool = False
+    is_partial: bool = False
+    snapshot_seq: int = 0
+    fast_path_triggered: bool = False
+
+    def snapshot(self, seq: int = 1, fast_path: bool = False) -> Flow:
+        """Create a non-destructive read-only mid-flow snapshot preserving R10 semantics."""
+        return Flow(
+            key=self.key,
+            start_time=self.start_time,
+            last_time=self.last_time,
+            packet_lengths=list(self.packet_lengths),
+            total_bytes=self.total_bytes,
+            fwd_packets=self.fwd_packets,
+            bwd_packets=self.bwd_packets,
+            fwd_bytes=self.fwd_bytes,
+            bwd_bytes=self.bwd_bytes,
+            syn_count=self.syn_count,
+            ack_count=self.ack_count,
+            rst_count=self.rst_count,
+            fin_count=self.fin_count,
+            psh_count=self.psh_count,
+            urg_count=self.urg_count,
+            is_closed=False,
+            closed_reason="fast_path_packet" if fast_path else "active_snapshot",
+            source_first_ip=self.source_first_ip,
+            source_first_port=self.source_first_port,
+            dest_first_ip=self.dest_first_ip,
+            dest_first_port=self.dest_first_port,
+            invalid_flags_count=self.invalid_flags_count,
+            has_syn_fin=self.has_syn_fin,
+            has_syn_rst=self.has_syn_rst,
+            has_null_flags=self.has_null_flags,
+            has_xmas_flags=self.has_xmas_flags,
+            is_partial=True,
+            snapshot_seq=seq,
+            fast_path_triggered=fast_path,
+        )
 
     def add_packet(self, pkt: PacketInfo, is_forward: bool) -> None:
         """Accumulate packet into flow statistics and update lifecycle state."""

@@ -371,9 +371,12 @@ def test_unmocked_live_scapy_demonstration_lifecycle():
         # 3, 4, 5. Launch Scenario A (Benign)
         res_a = session.simulate_scenario("scenario_a_benign", speed=30.0)
         assert res_a.get("status") == "simulating"
-        time.sleep(0.4)
+        for _ in range(25):
+            time.sleep(0.1)
+            snap_a = session.demo_snapshot()
+            if snap_a["metrics"]["packets_captured"] >= 12 and snap_a["metrics"]["flows_processed"] >= 2:
+                break
 
-        snap_a = session.demo_snapshot()
         assert snap_a["metrics"]["packets_captured"] >= 12
         assert snap_a["metrics"]["flows_processed"] >= 2
         assert snap_a["metrics"]["threats_detected"] == 0, "Benign traffic must not trigger false alarms"
@@ -381,9 +384,12 @@ def test_unmocked_live_scapy_demonstration_lifecycle():
         # 6, 7, 8. Launch Scenario C (TCP SYN Burst)
         res_c = session.simulate_scenario("scenario_c_syn_burst", speed=50.0)
         assert res_c.get("status") == "simulating"
-        time.sleep(0.6)
+        for _ in range(35):
+            time.sleep(0.1)
+            snap_c = session.demo_snapshot()
+            if snap_c["metrics"]["threats_detected"] >= 2 and snap_c["metrics"]["packets_captured"] >= 72:
+                break
 
-        snap_c = session.demo_snapshot()
         assert snap_c["metrics"]["packets_captured"] >= 72
         assert snap_c["metrics"]["flows_processed"] >= 4
         assert snap_c["metrics"]["threats_detected"] >= 2, "TCP SYN Burst must be detected by rules"

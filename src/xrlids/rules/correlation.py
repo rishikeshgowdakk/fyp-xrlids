@@ -6,7 +6,7 @@ port scans that span multiple independent 5-tuple flows (RFC 4987 / NIST SP 800-
 
 from __future__ import annotations
 
-from collections import OrderedDict
+from collections import OrderedDict, deque
 from dataclasses import dataclass, field
 import threading
 import time
@@ -290,3 +290,217 @@ class MultiFlowPortScanCorrelator:
         for k in stale_keys:
             del self._sources[k]
         return len(stale_keys)
+
+
+@dataclass(frozen=True)
+class DDoSCorrelationResult:
+    """Deterministic result of sliding-window cross-flow DDoS/flood correlation."""
+
+    is_ddos: bool
+    rule_id: str  # "RULE-DDOS-SYN-FLOOD" or "RULE-DDOS-FLOOD"
+    attack_type: str  # "MULTI_FLOW_SYN_FLOOD" | "CONNECTION_FLOOD" | "UDP_FLOOD"
+    source_ip: str
+    target_ip: str
+    target_port: int
+    flows_in_window: int
+    syn_flows_in_window: int
+    packets_in_window: int
+    window_seconds: float
+    severity: str = "HIGH"
+    description: str = ""
+
+
+class MultiFlowDDoSCorrelator:
+    """Bounded, sliding-window cross-flow DDoS/flood correlator (RFC 4987 / NIST SP 800-94).
+
+    Detects real multi-flow DDoS attacks that span ephemeral source ports against one
+    or more target ports (e.g. hping3 SYN floods, HTTP connection floods, UDP floods),
+    while maintaining zero false alarms on legitimate browsing, YouTube/QUIC, and downloads.
+    """
+
+    def __init__(
+        self,
+        window_seconds: float = 5.0,
+        min_syn_flows: int = 20,
+        min_syn_packets: int = 35,
+        min_same_port_flows: int = 35,
+        min_udp_packets: int = 250,
+        min_udp_src_ports: int = 15,
+        max_tracked_pairs: int = 2000,
+    ) -> None:
+        self.window_seconds = max(1.0, float(window_seconds))
+        self.min_syn_flows = max(5, int(min_syn_flows))
+        self.min_syn_packets = max(10, int(min_syn_packets))
+        self.min_same_port_flows = max(10, int(min_same_port_flows))
+        self.min_udp_packets = max(50, int(min_udp_packets))
+        self.min_udp_src_ports = max(5, int(min_udp_src_ports))
+        self.max_tracked_pairs = max(10, int(max_tracked_pairs))
+        # Key: (src_ip, dst_ip) -> deque of (ts, src_port, dst_port, proto, syn, ack, pkts)
+        self._pairs: OrderedDict[tuple[str, str], deque[tuple[float, int, int, int, int, int, int]]] = OrderedDict()
+        # Prevent double-counting the same flow across snapshot -> close
+        self._seen_flows: OrderedDict[tuple[str, str, int, int, int], float] = OrderedDict()
+        self._lock = threading.RLock()
+
+    def reset(self) -> None:
+        with self._lock:
+            self._pairs.clear()
+            self._seen_flows.clear()
+
+    def record_flow(
+        self,
+        *,
+        source_ip: str,
+        dest_ip: str,
+        source_port: int,
+        dest_port: int,
+        protocol: int,
+        syn_count: int,
+        ack_count: int,
+        packet_count: int,
+        timestamp: float | None = None,
+    ) -> DDoSCorrelationResult | None:
+        clean_src = str(source_ip).strip()
+        clean_dst = str(dest_ip).strip()
+        if not clean_src or not clean_dst:
+            return None
+
+        now = float(timestamp) if timestamp is not None else time.monotonic()
+        cutoff = now - self.window_seconds
+        pair_key = (clean_src, clean_dst)
+        flow_sig = (clean_src, clean_dst, int(source_port), int(dest_port), int(protocol))
+
+        with self._lock:
+            # Prune old seen-flow signatures
+            while self._seen_flows:
+                oldest_k, oldest_ts = next(iter(self._seen_flows.items()))
+                if oldest_ts < cutoff:
+                    self._seen_flows.popitem(last=False)
+                else:
+                    break
+
+            already_recorded = flow_sig in self._seen_flows
+            if not already_recorded:
+                self._seen_flows[flow_sig] = now
+                if len(self._seen_flows) > self.max_tracked_pairs * 8:
+                    self._seen_flows.popitem(last=False)
+
+            if pair_key in self._pairs:
+                events = self._pairs[pair_key]
+                self._pairs.move_to_end(pair_key)
+            else:
+                if len(self._pairs) >= self.max_tracked_pairs:
+                    self._pairs.popitem(last=False)
+                events = deque(maxlen=4000)
+                self._pairs[pair_key] = events
+
+            while events and events[0][0] < cutoff:
+                events.popleft()
+
+            if not already_recorded:
+                events.append((now, int(source_port), int(dest_port), int(protocol), int(syn_count), int(ack_count), int(packet_count)))
+            else:
+                # Update counters for ongoing mid-flow snapshots (e.g., single-socket UDP/SYN floods)
+                for idx in range(len(events) - 1, -1, -1):
+                    ev = events[idx]
+                    if ev[1] == int(source_port) and ev[2] == int(dest_port) and ev[3] == int(protocol):
+                        events[idx] = (
+                            now,
+                            ev[1],
+                            ev[2],
+                            ev[3],
+                            max(ev[4], int(syn_count)),
+                            max(ev[5], int(ack_count)),
+                            max(ev[6], int(packet_count)),
+                        )
+                        break
+
+            total_flows = len(events)
+            if total_flows < min(self.min_syn_flows, self.min_same_port_flows) and protocol != 17:
+                # Still check packet-level SYN bursts across fewer flows
+                pass
+
+            syn_only_flows = 0
+            total_syns = 0
+            total_acks = 0
+            same_port_flows = 0
+            udp_packets = 0
+            udp_src_ports: set[int] = set()
+            total_packets = 0
+
+            for _, sp, dp, pr, sc, ac, pc in events:
+                total_packets += pc
+                if pr == 6:
+                    total_syns += sc
+                    total_acks += ac
+                    if sc > 0 and ac == 0:
+                        syn_only_flows += 1
+                elif pr == 17:
+                    udp_packets += pc
+                    udp_src_ports.add(sp)
+                if dp == int(dest_port):
+                    same_port_flows += 1
+
+            # 1. Multi-flow TCP SYN Flood (classic hping3 / spoofed-port SYN storm)
+            if protocol == 6 and (
+                syn_only_flows >= self.min_syn_flows
+                or (total_syns >= self.min_syn_packets and (total_syns / max(total_acks, 1.0)) >= 4.0)
+            ):
+                return DDoSCorrelationResult(
+                    is_ddos=True,
+                    rule_id="RULE-DDOS-SYN-FLOOD",
+                    attack_type="MULTI_FLOW_SYN_FLOOD",
+                    source_ip=clean_src,
+                    target_ip=clean_dst,
+                    target_port=int(dest_port),
+                    flows_in_window=total_flows,
+                    syn_flows_in_window=syn_only_flows,
+                    packets_in_window=total_packets,
+                    window_seconds=self.window_seconds,
+                    description=(
+                        f"Multi-flow TCP SYN flood from {clean_src} -> {clean_dst}:{dest_port} "
+                        f"({syn_only_flows} half-open flows, {total_syns} SYNs vs {total_acks} ACKs in {self.window_seconds:.0f}s)."
+                    ),
+                )
+
+            # 2. Multi-flow Connection / HTTP Flood against same target port
+            if same_port_flows >= self.min_same_port_flows and int(dest_port) not in (53, 5353, 1900):
+                return DDoSCorrelationResult(
+                    is_ddos=True,
+                    rule_id="RULE-DDOS-FLOOD",
+                    attack_type="CONNECTION_FLOOD",
+                    source_ip=clean_src,
+                    target_ip=clean_dst,
+                    target_port=int(dest_port),
+                    flows_in_window=same_port_flows,
+                    syn_flows_in_window=syn_only_flows,
+                    packets_in_window=total_packets,
+                    window_seconds=self.window_seconds,
+                    description=(
+                        f"High-rate DDoS connection flood from {clean_src} -> {clean_dst}:{dest_port} "
+                        f"({same_port_flows} rapid flows / {total_packets} packets in {self.window_seconds:.0f}s)."
+                    ),
+                )
+
+            # 3. Multi-flow / Non-QUIC UDP Flood (immune to normal 4K QUIC streaming on 1-2 sockets)
+            if protocol == 17 and int(dest_port) not in (53, 5353, 1900):
+                is_non_quic_flood = (int(dest_port) != 443 and udp_packets >= self.min_udp_packets)
+                is_multi_port_udp_flood = (len(udp_src_ports) >= self.min_udp_src_ports and udp_packets >= 100)
+                if is_non_quic_flood or is_multi_port_udp_flood:
+                    return DDoSCorrelationResult(
+                        is_ddos=True,
+                        rule_id="RULE-DDOS-FLOOD",
+                        attack_type="UDP_FLOOD",
+                        source_ip=clean_src,
+                        target_ip=clean_dst,
+                        target_port=int(dest_port),
+                        flows_in_window=total_flows,
+                        syn_flows_in_window=0,
+                        packets_in_window=udp_packets,
+                        window_seconds=self.window_seconds,
+                        description=(
+                            f"Volumetric UDP flood from {clean_src} -> {clean_dst}:{dest_port} "
+                            f"({udp_packets} UDP packets across {len(udp_src_ports)} source ports in {self.window_seconds:.0f}s)."
+                        ),
+                    )
+
+            return None

@@ -1,0 +1,301 @@
+{
+  "model_id": "unified_cic2017_cse2018_r10",
+  "datasets_pooled": [
+    "cicids2017",
+    "cse_cic_ids2018"
+  ],
+  "feature_contract": "R10",
+  "features": [
+    "flow_duration_ms",
+    "flow_packets_per_s",
+    "flow_bytes_per_s",
+    "packet_length_mean",
+    "packet_length_std",
+    "syn_count",
+    "ack_count",
+    "rst_count",
+    "fin_count",
+    "syn_ack_ratio"
+  ],
+  "seed": 42,
+  "trained_at": "2026-12-03T13:28:51Z",
+  "train_rows_xgb": 6054970,
+  "train_rows_cicids2017": 1067593,
+  "train_rows_cse2018": 4987377,
+  "train_rows_rf": 400000,
+  "xgb_train_time_s": 76.12,
+  "rf_train_time_s": 17.87,
+  "xgb_latency_ms": {
+    "mean_ms": 0.6728,
+    "median_ms": 0.3816,
+    "p95_ms": 0.549
+  },
+  "rf_latency_ms": {
+    "mean_ms": 6.0245,
+    "median_ms": 5.9601,
+    "p95_ms": 6.5715
+  },
+  "artifacts": {
+    "xgboost_model_path": "models/xgboost/xgboost_unified.json",
+    "rf_model_path": "models/rf/random_forest_unified.joblib",
+    "preprocessor_path": "models/unified/preprocessor.joblib",
+    "exp_dir": "results/experiments/EXP-P1-UNIFIED-R10-001"
+  },
+  "evaluations": {
+    "cicids2017_test": {
+      "n_flows": 355865,
+      "xgboost": {
+        "threshold": 0.5,
+        "positive_class": 1,
+        "score_definition": "P(class=1) or a comparable continuous detector score",
+        "confusion": {
+          "tn": 285111,
+          "fp": 5934,
+          "fn": 2082,
+          "tp": 62738
+        },
+        "population": 355865,
+        "positive_support": 64820,
+        "negative_support": 291045,
+        "accuracy": 0.97747460413359,
+        "precision": 0.9135892357875116,
+        "recall": 0.9678802838630053,
+        "f1": 0.9399514577652593,
+        "macro_f1": 0.963044326933951,
+        "weighted_f1": 0.9777245689574355,
+        "balanced_accuracy": 0.973745842080964,
+        "specificity": 0.9796114002989228,
+        "fpr": 0.02038859970107715,
+        "fnr": 0.032119716136994755,
+        "per_class": {
+          "benign": {
+            "precision": 0.9927505196853684,
+            "recall": 0.9796114002989228,
+            "f1": 0.9861371961026428,
+            "support": 291045
+          },
+          "attack": {
+            "precision": 0.9135892357875116,
+            "recall": 0.9678802838630053,
+            "f1": 0.9399514577652593,
+            "support": 64820
+          }
+        },
+        "roc_auc": 0.9962095334800676,
+        "pr_auc": 0.9808715120520117,
+        "reason": null
+      },
+      "random_forest": {
+        "threshold": 0.5,
+        "positive_class": 1,
+        "score_definition": "P(class=1) or a comparable continuous detector score",
+        "confusion": {
+          "tn": 279299,
+          "fp": 11746,
+          "fn": 1116,
+          "tp": 63704
+        },
+        "population": 355865,
+        "positive_support": 64820,
+        "negative_support": 291045,
+        "accuracy": 0.9638570806345103,
+        "precision": 0.8443207422133864,
+        "recall": 0.9827830916383832,
+        "f1": 0.9083054109930848,
+        "macro_f1": 0.9428990744462502,
+        "weighted_f1": 0.9648904237351442,
+        "balanced_accuracy": 0.9712125357004815,
+        "specificity": 0.9596419797625797,
+        "fpr": 0.04035802023742033,
+        "fnr": 0.017216908361616785,
+        "per_class": {
+          "benign": {
+            "precision": 0.996020184369595,
+            "recall": 0.9596419797625797,
+            "f1": 0.9774927378994155,
+            "support": 291045
+          },
+          "attack": {
+            "precision": 0.8443207422133864,
+            "recall": 0.9827830916383832,
+            "f1": 0.9083054109930848,
+            "support": 64820
+          }
+        },
+        "roc_auc": 0.9942363377688975,
+        "pr_auc": 0.9708406647919137,
+        "reason": null
+      }
+    },
+    "cse_cic_ids2018_test": {
+      "n_flows": 1662459,
+      "xgboost": {
+        "threshold": 0.5,
+        "positive_class": 1,
+        "score_definition": "P(class=1) or a comparable continuous detector score",
+        "confusion": {
+          "tn": 1466679,
+          "fp": 8619,
+          "fn": 20806,
+          "tp": 166355
+        },
+        "population": 1662459,
+        "positive_support": 187161,
+        "negative_support": 1475298,
+        "accuracy": 0.9823003153761988,
+        "precision": 0.950741252986158,
+        "recall": 0.8888336779564119,
+        "f1": 0.9187457716045121,
+        "macro_f1": 0.9544071154437789,
+        "weighted_f1": 0.9820388925096082,
+        "balanced_accuracy": 0.9414957342251323,
+        "specificity": 0.9941577904938528,
+        "fpr": 0.005842209506147233,
+        "fnr": 0.11116632204358814,
+        "per_class": {
+          "benign": {
+            "precision": 0.9860126320601552,
+            "recall": 0.9941577904938528,
+            "f1": 0.9900684592830457,
+            "support": 1475298
+          },
+          "attack": {
+            "precision": 0.950741252986158,
+            "recall": 0.8888336779564119,
+            "f1": 0.9187457716045121,
+            "support": 187161
+          }
+        },
+        "roc_auc": 0.989856445275288,
+        "pr_auc": 0.9666736807059666,
+        "reason": null
+      },
+      "random_forest": {
+        "threshold": 0.5,
+        "positive_class": 1,
+        "score_definition": "P(class=1) or a comparable continuous detector score",
+        "confusion": {
+          "tn": 1443428,
+          "fp": 31870,
+          "fn": 10637,
+          "tp": 176524
+        },
+        "population": 1662459,
+        "positive_support": 187161,
+        "negative_support": 1475298,
+        "accuracy": 0.9744312491315575,
+        "precision": 0.8470685336430032,
+        "recall": 0.9431665785072745,
+        "f1": 0.8925383322167587,
+        "macro_f1": 0.9390138344885015,
+        "weighted_f1": 0.9750248363055787,
+        "balanced_accuracy": 0.9607820816332107,
+        "specificity": 0.978397584759147,
+        "fpr": 0.021602415240853035,
+        "fnr": 0.056833421492725515,
+        "per_class": {
+          "benign": {
+            "precision": 0.9926846461471804,
+            "recall": 0.978397584759147,
+            "f1": 0.9854893367602444,
+            "support": 1475298
+          },
+          "attack": {
+            "precision": 0.8470685336430032,
+            "recall": 0.9431665785072745,
+            "f1": 0.8925383322167587,
+            "support": 187161
+          }
+        },
+        "roc_auc": 0.9873589705174536,
+        "pr_auc": 0.9617078172828477,
+        "reason": null
+      }
+    },
+    "combined_test": {
+      "n_flows": 2018324,
+      "xgboost": {
+        "threshold": 0.5,
+        "positive_class": 1,
+        "score_definition": "P(class=1) or a comparable continuous detector score",
+        "confusion": {
+          "tn": 1751790,
+          "fp": 14553,
+          "fn": 22888,
+          "tp": 229093
+        },
+        "population": 2018324,
+        "positive_support": 251981,
+        "negative_support": 1766343,
+        "accuracy": 0.9814494600470489,
+        "precision": 0.940269899772621,
+        "recall": 0.9091677547116648,
+        "f1": 0.9244573035770852,
+        "macro_f1": 0.9569418997472527,
+        "weighted_f1": 0.9813153095790971,
+        "balanced_accuracy": 0.9504643490422489,
+        "specificity": 0.991760943372833,
+        "fpr": 0.008239056627166978,
+        "fnr": 0.09083224528833524,
+        "per_class": {
+          "benign": {
+            "precision": 0.9871030124901532,
+            "recall": 0.991760943372833,
+            "f1": 0.9894264959174204,
+            "support": 1766343
+          },
+          "attack": {
+            "precision": 0.940269899772621,
+            "recall": 0.9091677547116648,
+            "f1": 0.9244573035770852,
+            "support": 251981
+          }
+        },
+        "roc_auc": 0.9918971237966999,
+        "pr_auc": 0.9712266826556555,
+        "reason": null
+      },
+      "random_forest": {
+        "threshold": 0.5,
+        "positive_class": 1,
+        "score_definition": "P(class=1) or a comparable continuous detector score",
+        "confusion": {
+          "tn": 1722727,
+          "fp": 43616,
+          "fn": 11753,
+          "tp": 240228
+        },
+        "population": 2018324,
+        "positive_support": 251981,
+        "negative_support": 1766343,
+        "accuracy": 0.9725668425882068,
+        "precision": 0.8463381293950198,
+        "recall": 0.9533575944218017,
+        "f1": 0.8966658890495964,
+        "macro_f1": 0.940424946891099,
+        "weighted_f1": 0.9732576607422813,
+        "balanced_accuracy": 0.9643323843114809,
+        "specificity": 0.9753071742011602,
+        "fpr": 0.02469282579883975,
+        "fnr": 0.046642405578198355,
+        "per_class": {
+          "benign": {
+            "precision": 0.9932239057239057,
+            "recall": 0.9753071742011602,
+            "f1": 0.9841840047326015,
+            "support": 1766343
+          },
+          "attack": {
+            "precision": 0.8463381293950198,
+            "recall": 0.9533575944218017,
+            "f1": 0.8966658890495964,
+            "support": 251981
+          }
+        },
+        "roc_auc": 0.9895776951733846,
+        "pr_auc": 0.9632453709719175,
+        "reason": null
+      }
+    }
+  }
+}

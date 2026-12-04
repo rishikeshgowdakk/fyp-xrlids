@@ -12,7 +12,12 @@ import ipaddress
 import time
 from typing import TYPE_CHECKING, Any, Callable, Sequence
 
-from xrlids.rules.correlation import MultiFlowPortScanCorrelator, PortScanCorrelationResult
+from xrlids.rules.correlation import (
+    DDoSCorrelationResult,
+    MultiFlowDDoSCorrelator,
+    MultiFlowPortScanCorrelator,
+    PortScanCorrelationResult,
+)
 
 if TYPE_CHECKING:
     from xrlids.demo.flow import Flow
@@ -224,21 +229,26 @@ def _eval_ip_spoof_reserved(flow: Flow) -> RuleMatch | None:
 
 
 def _eval_icmp_flood(flow: Flow) -> RuleMatch | None:
-    """RULE-ICMP-FLOOD: Check for ICMP echo burst or high-rate ICMP volume."""
+    """RULE-ICMP-FLOOD: Check for genuine high-rate ICMP echo flood bursts.
+
+    Requires elevated packet rate so slow normal background pings (0.5-1 pkt/s)
+    never cause false-positive alerts.
+    """
     if flow.key.protocol != 1:
         return None
 
-    if flow.packet_count >= 20:
+    dur_s = max(flow.duration_s, 1e-6)
+    pps = flow.packet_count / dur_s
+
+    if flow.packet_count >= 20 and pps >= 5.0:
         return RuleMatch(
             rule_id="RULE-ICMP-FLOOD",
             name="ICMP Burst / Flood",
             severity="MEDIUM",
-            description=f"High-volume ICMP traffic burst: {flow.packet_count} packets in single flow.",
-            matched_value=f"packet_count={flow.packet_count}, protocol=ICMP",
+            description=f"High-volume ICMP traffic flood: {flow.packet_count} packets at {pps:.1f} pkts/s.",
+            matched_value=f"packet_count={flow.packet_count}, flow_packets_per_s={pps:.1f}, protocol=ICMP",
         )
 
-    dur_s = max(flow.duration_s, 1e-6)
-    pps = flow.packet_count / dur_s
     if flow.packet_count >= 10 and pps >= 20.0:
         return RuleMatch(
             rule_id="RULE-ICMP-FLOOD",
@@ -260,6 +270,7 @@ class RuleEngine:
         "RULE-PORT-SCAN": ("syn_count", "packet_length_mean"),
         "RULE-HIGH-RATE-BURST": ("flow_packets_per_s", "flow_bytes_per_s"),
         "RULE-PORT-SCAN-MULTI-FLOW": ("src_ip", "dst_ip", "dst_port"),
+        "RULE-DDOS-FLOOD": ("src_ip", "dst_ip", "dst_port"),
         "RULE-IP-SPOOF-RESERVED": ("src_ip", "dst_ip"),
         "RULE-TCP-INVALID-FLAGS": ("packet_tcp_flags",),
         "RULE-ICMP-FLOOD": ("protocol", "packet_count"),
@@ -269,14 +280,21 @@ class RuleEngine:
         self,
         rules: Sequence[SecurityRule] | None = None,
         port_scan_correlator: MultiFlowPortScanCorrelator | None = None,
+        ddos_correlator: MultiFlowDDoSCorrelator | None = None,
     ) -> None:
         self.port_scan_correlator = port_scan_correlator or MultiFlowPortScanCorrelator()
+        self.ddos_correlator = ddos_correlator or MultiFlowDDoSCorrelator()
         if rules is None:
             self.rules = self.get_default_rules()
         else:
             self.rules = list(rules)
         self.last_unavailable_features: list[str] = []
         self.last_unavailable_rules: list[str] = []
+
+    def reset_correlators(self) -> None:
+        """Reset stateful cross-flow port scan and DDoS correlators."""
+        self.port_scan_correlator.reset()
+        self.ddos_correlator.reset()
 
     def get_default_rules(self) -> list[SecurityRule]:
         """Return the standard suite of deterministic security rules."""
@@ -310,6 +328,13 @@ class RuleEngine:
                 evaluator=lambda flow: self._eval_port_scan_multi_flow(flow),
             ),
             SecurityRule(
+                rule_id="RULE-DDOS-FLOOD",
+                name="Multi-Flow DDoS / Flood Correlation",
+                severity="HIGH",
+                description="Tracks sliding-window cross-flow SYN floods, rapid connection floods, and volumetric UDP floods per source->target pair.",
+                evaluator=lambda flow: self._eval_ddos_multi_flow(flow),
+            ),
+            SecurityRule(
                 rule_id="RULE-HIGH-RATE-BURST",
                 name="Volumetric High-Rate Burst",
                 severity="HIGH",
@@ -333,8 +358,14 @@ class RuleEngine:
         ]
 
     def _eval_port_scan_multi_flow(self, flow: Flow) -> RuleMatch | None:
-        """Internal evaluator executing multi-flow port scan correlation on completed flow."""
+        """Internal evaluator executing multi-flow port scan correlation on flow observations.
+
+        For active mid-flow streaming snapshots, avoids double-counting repeated checkpoints
+        of the same ongoing flow (only snapshot_seq <= 1 or closed flows record a probe).
+        """
         if flow.key.protocol != 6:
+            return None
+        if getattr(flow, "is_partial", False) and getattr(flow, "snapshot_seq", 0) > 1:
             return None
 
         src_ip = flow.source_first_ip or flow.key.endpoint_a
@@ -357,6 +388,35 @@ class RuleEngine:
                 severity=corr_res.severity,
                 description=corr_res.description,
                 matched_value=f"unique_ports={corr_res.unique_ports_count}, target={corr_res.target_ip}",
+            )
+        return None
+
+    def _eval_ddos_multi_flow(self, flow: Flow) -> RuleMatch | None:
+        """Evaluate sliding-window multi-flow DDoS/SYN/UDP flood correlation."""
+        src_ip = flow.source_first_ip or flow.key.endpoint_a
+        dst_ip = flow.dest_first_ip or flow.key.endpoint_b
+        src_port = flow.source_first_port or flow.key.port_a
+        dst_port = flow.dest_first_port or flow.key.port_b
+        ts = getattr(flow, "last_time", getattr(flow, "end_time", getattr(flow, "start_time", time.monotonic())))
+
+        corr_res = self.ddos_correlator.record_flow(
+            source_ip=src_ip,
+            dest_ip=dst_ip,
+            source_port=src_port,
+            dest_port=dst_port,
+            protocol=flow.key.protocol,
+            syn_count=flow.syn_count,
+            ack_count=flow.ack_count,
+            packet_count=flow.packet_count,
+            timestamp=ts,
+        )
+        if corr_res and corr_res.is_ddos:
+            return RuleMatch(
+                rule_id=corr_res.rule_id,
+                name=f"DDoS Flood ({corr_res.attack_type})",
+                severity=corr_res.severity,
+                description=corr_res.description,
+                matched_value=f"flows_5s={corr_res.flows_in_window}, pkts_5s={corr_res.packets_in_window}, target={corr_res.target_ip}:{corr_res.target_port}",
             )
         return None
 

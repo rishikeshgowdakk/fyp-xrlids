@@ -206,6 +206,13 @@ class ScapyCaptureService:
     @staticmethod
     def check_permissions() -> bool:
         """Check whether the process has raw socket permissions to sniff interfaces."""
+        import sys
+        if sys.platform == "win32":
+            try:
+                import ctypes
+                return bool(ctypes.windll.shell32.IsUserAnAdmin())  # type: ignore[attr-defined]
+            except Exception:
+                return False
         if os.name != "posix":
             return False
         # Root check or CAP_NET_RAW socket test
@@ -222,6 +229,16 @@ class ScapyCaptureService:
     @staticmethod
     def check_raw_capture_permission() -> tuple[bool, str]:
         """Check if current process has privileges to open raw packet capture sockets."""
+        import sys
+        if sys.platform == "win32":
+            try:
+                import ctypes
+                is_admin = bool(ctypes.windll.shell32.IsUserAnAdmin())  # type: ignore[attr-defined]
+            except Exception:
+                is_admin = False
+            if is_admin:
+                return True, "Windows Administrator privileges verified (Npcap / WinSock raw capture ready)"
+            return False, "Windows Administrator privileges required for live capture. Run PowerShell/CMD as Administrator."
         if os.name != "posix":
             return True, "Non-POSIX environment"
         if hasattr(os, "geteuid") and os.geteuid() == 0:

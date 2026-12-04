@@ -5,21 +5,63 @@ Measures peak RSS (MiB), wall-clock time, CPU count, and output disk usage with 
 
 from __future__ import annotations
 
+import ctypes
 import os
-import resource
 import sys
 import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+try:
+    import resource
+except ImportError:  # Windows does not provide POSIX resource module
+    resource = None  # type: ignore[assignment]
+
+
+def _get_windows_rss_mib() -> tuple[float, float]:
+    """Return (current_rss_mib, peak_rss_mib) on Windows using GetProcessMemoryInfo."""
+    if sys.platform != "win32":
+        return 0.0, 0.0
+    try:
+        class _PROCESS_MEMORY_COUNTERS(ctypes.Structure):
+            _fields_ = [
+                ("cb", ctypes.c_ulong),
+                ("PageFaultCount", ctypes.c_ulong),
+                ("PeakWorkingSetSize", ctypes.c_size_t),
+                ("WorkingSetSize", ctypes.c_size_t),
+                ("QuotaPeakPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
+                ("PagefileUsage", ctypes.c_size_t),
+                ("PeakPagefileUsage", ctypes.c_size_t),
+            ]
+
+        counters = _PROCESS_MEMORY_COUNTERS()
+        counters.cb = ctypes.sizeof(counters)
+        h_proc = ctypes.windll.kernel32.GetCurrentProcess()  # type: ignore[attr-defined]
+        ok = ctypes.windll.psapi.GetProcessMemoryInfo(  # type: ignore[attr-defined]
+            h_proc, ctypes.byref(counters), counters.cb
+        )
+        if ok:
+            curr = float(counters.WorkingSetSize) / (1024.0 * 1024.0)
+            peak = float(counters.PeakWorkingSetSize) / (1024.0 * 1024.0)
+            return curr, max(curr, peak)
+    except Exception:
+        pass
+    return 0.0, 0.0
+
 
 def get_peak_rss_mib() -> float:
-    """Return process lifetime peak RSS (high-water mark) in MiB via getrusage.
+    """Return process lifetime peak RSS (high-water mark) in MiB.
 
-    On Linux, ru_maxrss is reported in KiB (1024 bytes).
-    On Darwin (macOS), ru_maxrss is reported in bytes.
+    Uses getrusage on POSIX (Linux KiB, macOS bytes) and GetProcessMemoryInfo on Windows.
     """
+    if resource is None:
+        _, peak = _get_windows_rss_mib()
+        return peak
+
     rusage = resource.getrusage(resource.RUSAGE_SELF)
     raw_rss = float(rusage.ru_maxrss)
     if sys.platform == "darwin":
@@ -51,8 +93,12 @@ def get_current_rss_mib() -> float:
     """Return instantaneous resident set size (current RSS) in MiB.
 
     On Linux, reads from /proc/self/statm for true instantaneous memory usage.
-    Falls back to get_peak_rss_mib() on systems without /proc.
+    On Windows, reads WorkingSetSize via GetProcessMemoryInfo.
+    Falls back to get_peak_rss_mib() on other platforms.
     """
+    if resource is None:
+        curr, _ = _get_windows_rss_mib()
+        return curr
     if sys.platform.startswith("linux"):
         try:
             with open("/proc/self/statm", "r", encoding="utf-8") as f:

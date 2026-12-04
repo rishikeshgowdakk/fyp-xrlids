@@ -71,8 +71,12 @@ class LabNetworkTopology:
             self.setup_diagnostic = "Isolated lab namespaces active and verified."
             return
 
-        if os.geteuid() == 0:
+        if hasattr(os, "geteuid") and os.geteuid() == 0:
             self.setup_diagnostic = "Privileged execution verified (euid=0)."
+            return
+
+        if not hasattr(os, "geteuid"):
+            self.setup_diagnostic = "Isolated Linux netns lab is unavailable on Windows; use Live Network or PCAP mode."
             return
 
         self.setup_diagnostic = "Privilege escalation required to create kernel network namespaces."

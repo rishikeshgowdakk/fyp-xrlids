@@ -30,14 +30,26 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
+import ctypes
 import ipaddress
 import logging
 import os
 import subprocess
+import sys
 import threading
 import time
 from typing import Any, Mapping, Sequence
 import uuid
+
+
+def _is_privileged_user() -> bool:
+    """Cross-platform privilege check (root on Linux/macOS, Administrator on Windows)."""
+    if sys.platform == "win32":
+        try:
+            return bool(ctypes.windll.shell32.IsUserAnAdmin())  # type: ignore[attr-defined]
+        except Exception:
+            return False
+    return hasattr(os, "geteuid") and os.geteuid() == 0
 
 from xrlids.config.protected_assets import (
     AUTHORITATIVE_PROTECTED_REGISTRY,
@@ -139,8 +151,8 @@ class LabFirewallManager:
         self._rule_history: list[FirewallRuleRecord] = []
         self._lock = threading.RLock()
 
-        # Check kernel capabilities
-        self.can_mutate_kernel = (os.geteuid() == 0)
+        # Check kernel capabilities (Linux root or Windows Administrator)
+        self.can_mutate_kernel = _is_privileged_user()
 
     def _build_iptables_cmd(self, args: Sequence[str]) -> list[str]:
         """Construct iptables command, wrapping in netns exec if configured."""

@@ -125,6 +125,9 @@ class ActiveInferencePipeline:
         )
 
         self._step_counter = 0
+        self._partial_ml_hits: dict[Any, int] = {}
+        self.partial_alert_threshold = 0.75
+        self.partial_confirm_hits = 2
 
     @property
     def firewall_manager(self):
@@ -189,14 +192,29 @@ class ActiveInferencePipeline:
                 },
             )
 
-        # 4. Hybrid Arbitration: Reconcile ML and Rules
+        # 4. Hybrid Arbitration: Reconcile ML and Rules (with anti-false-alarm gate on partial snapshots)
+        is_partial = bool(flow_obj is not None and getattr(flow_obj, "is_partial", False))
+        effective_ml_score = attack_score
+        if is_partial and not rule_matches:
+            if attack_score >= self.partial_alert_threshold:
+                hits = self._partial_ml_hits.get(flow_obj.key, 0) + 1
+                self._partial_ml_hits[flow_obj.key] = hits
+                if attack_score < 0.92 and hits < self.partial_confirm_hits:
+                    # Single transient mid-flow blip: suppress false escalation until confirmed
+                    effective_ml_score = min(attack_score, 0.49)
+            else:
+                self._partial_ml_hits.pop(flow_obj.key, None)
+                effective_ml_score = min(attack_score, 0.49)
+        elif not is_partial and flow_obj is not None:
+            self._partial_ml_hits.pop(flow_obj.key, None)
+
         hybrid_dec = self.hybrid_engine.evaluate(
-            rf_probability=attack_score,
+            rf_probability=effective_ml_score,
             rule_matches=rule_matches,
         )
 
         # 5. Tracking Tier: Source-IP Activity Tracker
-        is_suspicious = bool(hybrid_dec.is_attack or attack_score >= 0.50 or len(rule_matches) > 0)
+        is_suspicious = bool(hybrid_dec.is_attack or effective_ml_score >= 0.50 or len(rule_matches) > 0)
         source_dec = self.source_tracker.record_flow(
             source_ip=source_ip,
             is_suspicious=is_suspicious,

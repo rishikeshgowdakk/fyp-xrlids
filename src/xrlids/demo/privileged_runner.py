@@ -52,7 +52,8 @@ def run_helper(
     cmd_args = [py_bin, str(HELPER_PATH), command] + (extra_args or [])
 
     # 1. Direct execution (read-only 'status' or when running as root)
-    if command == "status" or os.geteuid() == 0:
+    is_root = hasattr(os, "geteuid") and os.geteuid() == 0
+    if command == "status" or is_root:
         try:
             res = subprocess.run(cmd_args, capture_output=True, text=True, timeout=timeout_s, check=False)
             if res.returncode == 0:
@@ -137,6 +138,13 @@ def privileged_netns_cmd_runner(
     **kwargs: Any,
 ) -> subprocess.CompletedProcess[str]:
     """Execute iptables/netns commands with privilege escalation if needed."""
+    if not hasattr(os, "geteuid"):
+        return subprocess.CompletedProcess(
+            args=[str(c) for c in cmd],
+            returncode=1,
+            stdout="",
+            stderr="Linux netns/iptables commands are not available on Windows.",
+        )
     if os.geteuid() == 0:
         return subprocess.run(cmd, capture_output=capture_output, text=text, timeout=timeout, check=check)
 

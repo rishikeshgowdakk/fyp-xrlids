@@ -99,10 +99,17 @@ class UnifiedInferenceService:
     def load_rf(self, benchmark: str) -> tuple[Any, Any]:
         """Load and cache Random Forest model and matching preprocessor."""
         bench = benchmark.lower().strip()
+        if bench in ("unified", "combined", "cross_dataset", "cross-dataset"):
+            bench = "unified"
         if bench in self._rf_models and bench in self._preprocessors:
             return self._rf_models[bench], self._preprocessors[bench]
 
-        if bench in ("cicids2017", "cic-ids2017"):
+        if bench == "unified":
+            rf_path = self.repo_root / "models" / "rf" / "random_forest_unified.joblib"
+            prep_path = self.repo_root / "models" / "unified" / "preprocessor.joblib"
+            if not prep_path.exists():
+                prep_path = self.repo_root / "results" / "experiments" / "EXP-P1-UNIFIED-R10-001" / "preprocessor.joblib"
+        elif bench in ("cicids2017", "cic-ids2017"):
             rf_path = self.repo_root / "models" / "rf" / "random_forest_cicids2017.joblib"
             prep_path = self.repo_root / "results" / "experiments" / "EXP-P1-CIC2017-R10-001" / "preprocessor.joblib"
         elif bench in ("cse2018", "cse_cic_ids2018"):
@@ -115,6 +122,11 @@ class UnifiedInferenceService:
             raise ValueError(f"Unsupported benchmark for RF: '{benchmark}'")
 
         rf = joblib.load(rf_path)
+        # Single-flow real-time inference: n_jobs=1 eliminates ~25ms joblib threadpool spawn overhead
+        # per flow while returning bit-identical probabilities.
+        inner = rf.model if hasattr(rf, "model") else rf
+        if hasattr(inner, "n_jobs"):
+            inner.n_jobs = 1
         prep = joblib.load(prep_path)
         self._rf_models[bench] = rf
         self._preprocessors[bench] = prep
@@ -123,10 +135,14 @@ class UnifiedInferenceService:
     def load_xgb(self, benchmark: str) -> XGBoostDetector:
         """Load and cache XGBoost detector candidate."""
         bench = benchmark.lower().strip()
+        if bench in ("unified", "combined", "cross_dataset", "cross-dataset"):
+            bench = "unified"
         if bench in self._xgb_models:
             return self._xgb_models[bench]
 
-        if bench in ("cicids2017", "cic-ids2017"):
+        if bench == "unified":
+            xgb_path = self.repo_root / "models" / "xgboost" / "xgboost_unified.json"
+        elif bench in ("cicids2017", "cic-ids2017"):
             xgb_path = self.repo_root / "models" / "xgboost" / "xgboost_cicids2017.json"
         elif bench in ("cse2018", "cse_cic_ids2018"):
             xgb_path = self.repo_root / "models" / "xgboost" / "xgboost_cse2018.json"
@@ -150,6 +166,9 @@ class UnifiedInferenceService:
         rf_path = self.repo_root / "models" / "rf" / f"random_forest_{ds_key}_r78.joblib"
         prep_dir = self.repo_root / "results" / "feature_sweep" / ds_key / "r78"
         rf = joblib.load(rf_path)
+        inner = rf.model if hasattr(rf, "model") else rf
+        if hasattr(inner, "n_jobs"):
+            inner.n_jobs = 1
         prep = Preprocessor.load(prep_dir)
         self._rf_models[cache_key] = rf
         self._preprocessors[cache_key] = prep
@@ -188,6 +207,29 @@ class UnifiedInferenceService:
             cleaned[f] = val
         return cleaned
 
+    @staticmethod
+    def _fast_scale_row(
+        valid_feats: Mapping[str, float],
+        expected_cols: Sequence[str],
+        preprocessor: Any,
+    ) -> tuple[np.ndarray, pd.DataFrame | None]:
+        """Fast single-row StandardScaler transform (~0.01ms) identical to Preprocessor.transform()."""
+        scaler = getattr(preprocessor, "scaler", None)
+        prep_feats = getattr(preprocessor, "features", None)
+        if (
+            scaler is not None
+            and hasattr(scaler, "mean_")
+            and hasattr(scaler, "scale_")
+            and prep_feats is not None
+            and list(prep_feats) == list(expected_cols)
+        ):
+            raw = np.array([valid_feats[f] for f in expected_cols], dtype=np.float64)
+            scaled = (raw - scaler.mean_) / scaler.scale_
+            return scaled.reshape(1, -1), None
+        raw_df = pd.DataFrame([[valid_feats[f] for f in expected_cols]], columns=list(expected_cols))
+        scaled_df = preprocessor.transform(raw_df)
+        return scaled_df.to_numpy(dtype=np.float64), scaled_df
+
     def infer(
         self,
         features: Mapping[str, Any],
@@ -200,9 +242,15 @@ class UnifiedInferenceService:
     ) -> UnifiedInferenceResult:
         """Perform single-flow tabular inference using XGBoost (champion) or RF (challenger)."""
         t0 = time.perf_counter()
-        bench_key = "cicids2017" if "cic" in benchmark.lower() and "cse" not in benchmark.lower() else (
-            "cse2018" if "cse" in benchmark.lower() else "unswnb15"
-        )
+        low_bench = benchmark.lower().strip()
+        if low_bench in ("unified", "combined", "cross_dataset", "cross-dataset"):
+            bench_key = "unified"
+        elif "cic" in low_bench and "cse" not in low_bench:
+            bench_key = "cicids2017"
+        elif "cse" in low_bench:
+            bench_key = "cse2018"
+        else:
+            bench_key = "unswnb15"
         if contract is None:
             if bench_key in ("cicids2017", "cse2018") and all(f in features for f in ENTERPRISE_78_FEATURES):
                 contract = "R78"
@@ -223,16 +271,16 @@ class UnifiedInferenceService:
             rf_model_id = f"random_forest_{bench_key}.joblib"
             xgb_id_candidate = f"xgboost_{bench_key}.json"
 
-        # Build single-row DataFrame and scale
-        raw_df = pd.DataFrame([[valid_feats[f] for f in expected_cols]], columns=expected_cols)
-        scaled_df = preprocessor.transform(raw_df)
-        scaled_arr = scaled_df.to_numpy(dtype=np.float32)[0]
+        # Fast zero-overhead single-row scaling (mathematically identical to preprocessor.transform)
+        scaled_2d, scaled_df = self._fast_scale_row(valid_feats, expected_cols, preprocessor)
+        scaled_f32 = scaled_2d.astype(np.float32)
+        scaled_arr = scaled_f32[0]
 
         # 1. Random Forest Inference
         inner_rf = rf_detector.model if hasattr(rf_detector, "model") else rf_detector
         rf_score = 0.0
         if hasattr(inner_rf, "predict_proba"):
-            probs = inner_rf.predict_proba(scaled_df.to_numpy(dtype=float))
+            probs = inner_rf.predict_proba(scaled_2d)
             if probs.ndim == 2 and probs.shape[1] >= 2:
                 classes = getattr(inner_rf, "classes_", np.array([0, 1]))
                 for idx, c in enumerate(classes):
@@ -242,9 +290,11 @@ class UnifiedInferenceService:
             else:
                 rf_score = float(np.ravel(probs)[0])
         elif hasattr(rf_detector, "predict_proba"):
+            if scaled_df is None:
+                scaled_df = pd.DataFrame(scaled_2d, columns=expected_cols)
             rf_score = float(np.ravel(rf_detector.predict_proba(scaled_df))[0])
 
-        # 2. XGBoost Inference (if available on disk)
+        # 2. XGBoost Inference (fast booster inplace_predict on numpy float32)
         xgb_score: float | None = None
         xgb_id: str | None = None
         try:
@@ -254,7 +304,8 @@ class UnifiedInferenceService:
                 else self.load_xgb(bench_key)
             )
             xgb_id = xgb_id_candidate
-            xgb_score = float(xgb_detector.predict_proba(scaled_df)[0])
+            booster = xgb_detector._check().get_booster()
+            xgb_score = float(booster.inplace_predict(scaled_f32)[0])
         except Exception as exc:
             logger.debug("XGBoost inference bypassed for %s (%s): %s", bench_key, contract, exc)
 
@@ -295,6 +346,77 @@ class UnifiedInferenceService:
             latency_ms=latency_ms,
             features_validated=valid_feats,
         )
+
+    def warmup(self, benchmarks: tuple[str, ...] = ("unified", "cicids2017", "cse2018")) -> dict[str, str]:
+        """Pre-load champion XGBoost, challenger RF, and preprocessors to eliminate cold-start latency."""
+        loaded: dict[str, str] = {}
+        for bench in benchmarks:
+            try:
+                self.load_rf(bench)
+                self.load_xgb(bench)
+                loaded[bench] = "ready"
+            except Exception as exc:
+                loaded[bench] = f"skipped: {exc}"
+        return loaded
+
+    def explain_xgb_flow(
+        self,
+        features: Mapping[str, Any],
+        benchmark: str = "cicids2017",
+    ) -> dict[str, Any]:
+        """Compute exact native C++ XGBoost TreeSHAP (pred_contribs=True) in sub-millisecond time."""
+        import xgboost as xgb_lib
+
+        t0 = time.perf_counter()
+        bench_key = benchmark.lower().strip()
+        contract = "R4" if "unsw" in bench_key else "R10"
+        expected = list(R10_FEATURES) if contract == "R10" else list(R4_FEATURES)
+        valid_feats = self.validate_features(features, contract)
+
+        _, preprocessor = self.load_rf(bench_key)
+        xgb_detector = self.load_xgb(bench_key)
+        booster = xgb_detector._check().get_booster()
+
+        scaled_2d, _ = self._fast_scale_row(valid_feats, expected, preprocessor)
+        scaled_arr = scaled_2d.astype(np.float32)
+
+        dmat = xgb_lib.DMatrix(scaled_arr, feature_names=expected)
+        contribs = booster.predict(dmat, pred_contribs=True)[0]
+        feat_contribs = contribs[: len(expected)]
+        base_margin = float(contribs[len(expected)])
+        base_prob = float(1.0 / (1.0 + math.exp(-base_margin)))
+
+        top_features = []
+        for feat_name, contrib in zip(expected, feat_contribs):
+            raw_val = float(valid_feats[feat_name])
+            c_val = float(contrib)
+            top_features.append({
+                "feature": feat_name,
+                "value": round(raw_val, 4),
+                "shap_attribution": round(c_val, 4),
+                "direction": "INCREASES_THREAT" if c_val > 0 else "DECREASES_THREAT",
+            })
+        top_features.sort(key=lambda x: abs(x["shap_attribution"]), reverse=True)
+
+        attributions = [
+            {"feature": f["feature"], "attribution": f["shap_attribution"], "value": f["value"]}
+            for f in top_features
+        ]
+        elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 3)
+
+        bench_label = (
+            "UNIFIED CIC-IDS2017 + CSE-CIC-IDS2018"
+            if bench_key in ("unified", "combined", "cross_dataset", "cross-dataset")
+            else bench_key.upper()
+        )
+        return {
+            "explainer_model": f"XGBoost Champion Native TreeSHAP ({bench_label})",
+            "features": top_features,
+            "attributions": attributions,
+            "base_value": round(base_prob, 4),
+            "base_margin_log_odds": round(base_margin, 4),
+            "explain_latency_ms": elapsed_ms,
+        }
 
 
 # Global singleton inference service

@@ -1,19 +1,19 @@
 {
   "metadata": {
     "experiment_id": "EXP-P3I-ISOLATED-LAB-001",
-    "git_commit": "d28f358bd31d3aeba97455e0bd2617d626447dfa",
+    "git_commit": "5ff46339ba7fafb6edb350f39c1f3983f9fe4f82",
     "dataset_sha256": null,
     "feature_schema_hash": null,
     "seed": null,
-    "created_at": "2026-10-04T14:48:07.260679+00:00",
+    "created_at": "2026-11-24T00:51:07.938483+00:00",
     "software_environment": {
       "python_version": "3.14.4",
-      "platform": "Linux-7.0.0-38-generic-x86_64-with-glibc2.43",
+      "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43",
       "machine": "x86_64",
       "processor_count": null,
       "cuda_available": false,
       "cuda_version": null,
-      "git_commit": "d28f358bd31d3aeba97455e0bd2617d626447dfa",
+      "git_commit": "5ff46339ba7fafb6edb350f39c1f3983f9fe4f82",
       "packages": {
         "numpy": "2.5.3",
         "pandas": "3.0.6",
@@ -37,7 +37,7 @@
       "state": "COMMITTED",
       "snapshot": {
         "snapshot_id": "NETNS-SNAP-0001",
-        "timestamp": "2026-10-04T14:48:08.202751+00:00",
+        "timestamp": "2026-11-24T00:51:08.154463+00:00",
         "target_host": "10.200.1.2",
         "action": "RATE_LIMIT",
         "baseline_state": {
@@ -55,10 +55,32 @@
         }
       },
       "rollback_result": null,
-      "execution_time_ms": 0.167,
+      "execution_time_ms": 0.28,
       "error_message": null,
       "audit_card_generated": true,
-      "override_reason": null
+      "override_reason": null,
+      "lifecycle_timestamps": {
+        "transaction_created": 9012.40894079,
+        "authorization_started": 9012.408965596,
+        "authorization_passed": 9012.408971739,
+        "snapshot_created": 9012.409119739,
+        "safety_check_started": 9012.409121351,
+        "safety_check_passed": 9012.409142826,
+        "mutation_started": 9012.409144805,
+        "mutation_committed": 9012.409192874,
+        "post_verification_started": 9012.409193075,
+        "post_verification_passed": 9012.40921,
+        "transaction_closed": 9012.409210818
+      },
+      "lifecycle_durations_ms": {
+        "total_lifecycle_ms": 0.27,
+        "authorization_ms": 0.006,
+        "snapshot_ms": 0.148,
+        "safety_check_ms": 0.021,
+        "mutation_ms": 0.048,
+        "verification_ms": 0.017
+      },
+      "lock_wait_time_ms": 0.0
     }
   ],
   "rollbacks": [

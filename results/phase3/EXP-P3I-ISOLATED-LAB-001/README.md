@@ -2,8 +2,8 @@
 
 ## 1. Experiment Overview
 - **Experiment Identifier**: `EXP-P3I-ISOLATED-LAB-001`
-- **Git Commit**: `d28f358bd31d3aeba97455e0bd2617d626447dfa`
-- **Execution Date**: `2026-10-04T14:48:07.260679+00:00`
+- **Git Commit**: `5ff46339ba7fafb6edb350f39c1f3983f9fe4f82`
+- **Execution Date**: `2026-11-24T00:51:07.938483+00:00`
 - **Lab Environment ID**: `LAB-ISOLATED-NETNS-01`
 - **Actuator Backend ID**: `LAB_NETNS_ACTUATOR_V1`
 - **Backend Execution Mode**: `VIRTUAL_ISOLATED_NETNS`

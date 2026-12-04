@@ -1,0 +1,117 @@
+{
+  "metadata": {
+    "experiment_id": "unassigned",
+    "git_commit": null,
+    "dataset_sha256": null,
+    "feature_schema_hash": "d74897f18b669ea806488222fda4514b28b335921ce019ebd41fc49ff6b65e21",
+    "seed": null,
+    "created_at": "2026-12-03T13:28:51.902722+00:00",
+    "software_environment": {
+      "python_version": "3.14.4",
+      "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43",
+      "machine": "x86_64",
+      "processor_count": null,
+      "cuda_available": false,
+      "cuda_version": null,
+      "git_commit": "5ff46339ba7fafb6edb350f39c1f3983f9fe4f82",
+      "packages": {
+        "numpy": "2.5.3",
+        "pandas": "3.0.6",
+        "scikit-learn": "1.9.1",
+        "scipy": "1.18.1",
+        "torch": "2.14.0+cpu",
+        "shap": "0.52.0",
+        "matplotlib": "3.11.2",
+        "PyYAML": "6.0.3"
+      }
+    },
+    "artifact_version": "1",
+    "extra": {
+      "preprocessor_hash": "8ecc6a2e9396114e190f659ec405900346d0373274354c37bc8be2345efad855"
+    }
+  },
+  "preprocessor_version": "1.0.0",
+  "dataset": "unified_cic2017_cse2018",
+  "feature_list": [
+    "flow_duration_ms",
+    "flow_packets_per_s",
+    "flow_bytes_per_s",
+    "packet_length_mean",
+    "packet_length_std",
+    "syn_count",
+    "ack_count",
+    "rst_count",
+    "fin_count",
+    "syn_ack_ratio"
+  ],
+  "n_features": 10,
+  "feature_order": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9
+  ],
+  "scaler_type": "StandardScaler",
+  "missing_policy": "median_train",
+  "n_train_rows": 6054970,
+  "fitted_at": "2026-12-03T13:26:38.777747+00:00",
+  "git_commit": "5ff46339ba7fafb6edb350f39c1f3983f9fe4f82",
+  "feature_schema_hash": "d74897f18b669ea806488222fda4514b28b335921ce019ebd41fc49ff6b65e21",
+  "scaler_params": {
+    "mean": [
+      20892.648829005666,
+      653.7900408611667,
+      59331.255458806314,
+      143.76751642579703,
+      245.8606996736767,
+      0.024567421473599374,
+      0.1941943560414007,
+      0.23699968785972514,
+      0.007983193971233548,
+      0.024567421473599374
+    ],
+    "scale": [
+      37984.23886183531,
+      16135.912967893892,
+      2753615.6090974826,
+      193.82117914941372,
+      367.1236388956058,
+      0.15480265913652097,
+      0.39557920587799655,
+      0.4252420908307619,
+      0.088991362419345,
+      0.15480265913652097
+    ],
+    "var": [
+      1442802401.9129593,
+      260367687.30744627,
+      7582398922665.301,
+      37566.64948686913,
+      134779.76623595116,
+      0.023963863275737903,
+      0.15648290812306637,
+      0.180830835814118,
+      0.007919462585251209,
+      0.023963863275737903
+    ]
+  },
+  "imputation_medians": {
+    "flow_duration_ms": 1974.530029296875,
+    "flow_packets_per_s": 6.7102580070495605,
+    "flow_bytes_per_s": 809.3722839355469,
+    "packet_length_mean": 97.38298034667969,
+    "packet_length_std": 146.5227508544922,
+    "syn_count": 0.0,
+    "ack_count": 0.0,
+    "rst_count": 0.0,
+    "fin_count": 0.0,
+    "syn_ack_ratio": 0.0
+  },
+  "preprocessor_hash": "8ecc6a2e9396114e190f659ec405900346d0373274354c37bc8be2345efad855"
+}

@@ -398,10 +398,10 @@
       transition: all 0.2s ease;
     }
     .node-title {
-      font-size: 11px;
+      font-size: 12px;
       font-weight: 700;
       text-anchor: middle;
-      letter-spacing: 0.03em;
+      letter-spacing: 0.04em;
     }
     .node-sub {
       font-size: 9.5px;
@@ -794,70 +794,57 @@
     <div>
       <div class="brand-title">
         <span>🛡️ XRL-IDARS</span>
-        <span class="brand-badge"><span class="live-pulse"></span>LIVE SOC DEFENDER</span>
         <!-- Viva Defense Edition / Unified Architecture -->
-        <span class="mode-badge" id="badge-mode">ISOLATED LAB</span>
-        <span class="status-badge running" id="badge-capture-status">ONLINE</span>
-      </div>
-      <div class="brand-subtitle">
-        Explainable Intrusion Detection &amp; Autonomous Response System · XGBoost Champion Perception (R₇₈ / R₁₀) · Exact Local TreeSHAP · Causal Dueling DQN · Deterministic Safety Shield
       </div>
     </div>
     <div class="top-actions">
       <button id="btn-start" class="btn btn-primary" onclick="startMonitoring()">
         ▶ Start Monitoring
       </button>
-      <button id="btn-stop" class="btn btn-secondary" onclick="stopMonitoring()">
+      <button id="btn-stop" class="btn btn-secondary" onclick="stopMonitoring()" disabled>
         ⏹ Stop
       </button>
       <button class="btn btn-secondary" onclick="resetSession()">
         ↺ Reset Session
       </button>
-      <button class="btn btn-secondary" onclick="exportData('csv')" title="Download CSV Session Report">
-        📥 CSV
-      </button>
-      <button class="btn btn-secondary" onclick="exportData('json')" title="Download JSON Experiment Record">
-        📥 JSON
-      </button>
     </div>
   </div>
 
-  <!-- Scientific Benchmark Ground Truth Strip -->
+  <!-- Inline Actionable Status / Permission Banner -->
+  <div id="live-error-banner" style="display: none; margin-bottom: 12px; padding: 10px 14px; background: var(--status-amber-bg); border: 1px solid var(--status-amber-border); border-radius: var(--radius); color: #fde68a; font-size: 0.78rem; font-family: var(--font-mono);"></div>
+
+  <!-- Scientific Benchmarks Strip -->
   <div class="benchmark-strip">
     <div class="strip-tag">
-      <span>📊 Benchmarks:</span>
+      <span>📊 Unified Cross-Dataset Model:</span>
     </div>
     <div class="bench-pill">
-      <span>CIC-IDS2017 (R78):</span>
-      <strong>99.89% Acc · 0.9970 F1</strong>
-      <span style="color: var(--text-dim); font-size: 0.68rem;">(XGBoost Champion · 0.04% FPR)</span>
+      <span>Combined Test:</span>
+      <strong id="bench-unified-combined">98.14% Acc (F1 0.9245)</strong>
     </div>
     <div class="bench-pill">
-      <span>CSE-CIC-IDS2018 (R78):</span>
-      <strong>98.97% Acc · 0.9678 F1</strong>
-      <span style="color: var(--text-dim); font-size: 0.68rem;">(Cloud Testbed · 0.02% FPR)</span>
+      <span>CIC-IDS2017 Test:</span>
+      <strong id="bench-unified-cic">97.75% Acc</strong>
     </div>
     <div class="bench-pill">
-      <span>Dueling DQN (L1 SOC):</span>
+      <span>CSE-CIC-IDS2018 Test:</span>
+      <strong id="bench-unified-cse">98.23% Acc</strong>
+    </div>
+    <div class="bench-pill">
+      <span>Dueling DQN:</span>
       <strong>98.54% Auto-Resolution</strong>
-      <span style="color: var(--text-dim); font-size: 0.68rem;">(698k Flows · 97.8% Containment)</span>
-    </div>
-    <div class="bench-pill" style="margin-left: auto;">
-      <span>CPU Latency:</span>
-      <strong>&lt; 1.6 ms</strong>
-      <span style="color: var(--text-dim); font-size: 0.68rem;">(3,680+ flows/s)</span>
     </div>
   </div>
 
-  <!-- Architecture Collapsible Hero Banner -->
+  <!-- Architecture Collapsible Hero Banner (collapsed by default for instant live view) -->
   <div class="arch-panel">
     <div class="arch-header" onclick="toggleArch()">
       <div class="arch-title">
-        <span>🛰️ End-to-End Pipeline Architecture (Perception → TreeSHAP → 6D DQN → Safety Shield)</span>
+        <span>🛰️ End-to-End Pipeline Architecture (Perception → TreeSHAP → Dueling DQN → Safety Shield)</span>
       </div>
-      <div class="arch-toggle" id="arch-toggle-text">▾ Collapse Architecture</div>
+      <div class="arch-toggle" id="arch-toggle-text">▸ Expand Architecture</div>
     </div>
-    <div class="arch-body" id="arch-body">
+    <div class="arch-body" id="arch-body" style="display: none;">
       <svg viewBox="0 0 1000 470" width="100%" height="440" xmlns="http://www.w3.org/2000/svg">
         <defs>
           <linearGradient id="gradIngest" x1="0%" y1="0%" x2="100%" y2="100%">
@@ -898,160 +885,97 @@
         <path d="M 760 75 L 800 75" class="flow-line" marker-end="url(#arrow)"/>
         
         <!-- Row 2 Flow Paths -->
-        <path d="M 860 105 L 860 255 L 820 255" class="flow-line" marker-end="url(#arrow)"/>
-        <path d="M 700 255 L 660 255" class="flow-line" marker-end="url(#arrow)"/>
-        <path d="M 540 255 L 500 255" class="flow-line" marker-end="url(#arrow)"/>
-        <path d="M 380 255 L 340 255" class="flow-line" marker-end="url(#arrow)"/>
-        <path d="M 220 255 L 180 255" class="flow-line" marker-end="url(#arrow)"/>
+        <path d="M 860 105 L 860 255 L 760 255" class="flow-line" marker-end="url(#arrow)"/>
+        <path d="M 580 255 L 500 255" class="flow-line" marker-end="url(#arrow)"/>
+        <path d="M 340 255 L 250 255" class="flow-line" marker-end="url(#arrow)"/>
 
-        <!-- Event Manager to SOC Operations Console -->
-        <path d="M 120 285 L 120 355 L 160 355" class="flow-line" marker-end="url(#arrow)"/>
-        <path d="M 120 285 L 120 420 L 380 420" class="flow-line-async" marker-end="url(#arrowGreen)"/>
-        <path d="M 540 420 L 640 420" class="flow-line-async" marker-end="url(#arrowGreen)"/>
-        <path d="M 800 420 L 860 420" class="flow-line-async" marker-end="url(#arrowGreen)"/>
+        <!-- Event Manager to SOC Operations Console & Storage -->
+        <path d="M 165 285 L 165 330" class="flow-line" marker-end="url(#arrow)"/>
+        <path d="M 165 285 L 165 415 L 400 415" class="flow-line-async" marker-end="url(#arrowGreen)"/>
 
         <!-- NODES ROW 1 (Perception & Attribution) -->
         <g transform="translate(10, 45)">
           <rect class="node-box" width="110" height="60" fill="url(#gradIngest)" stroke="#38bdf8"/>
-          <text class="node-title" x="55" y="24" fill="#38bdf8">WIRE / PCAP</text>
-          <text class="node-sub" x="55" y="40">Scapy Capture</text>
-          <text class="node-sub" x="55" y="52">Raw Sockets / Lab</text>
+          <text class="node-title" x="55" y="35" fill="#38bdf8">WIRE / PCAP</text>
         </g>
 
         <g transform="translate(160, 45)">
           <rect class="node-box" width="120" height="60" fill="url(#gradIngest)" stroke="#38bdf8"/>
-          <text class="node-title" x="60" y="24" fill="#f8fafc">FLOW ENGINE</text>
-          <text class="node-sub" x="60" y="40">Min&lt;Max 5-Tuple</text>
-          <text class="node-sub" x="60" y="52">120s / FIN / RST</text>
+          <text class="node-title" x="60" y="35" fill="#f8fafc">FLOW ENGINE</text>
         </g>
 
         <g transform="translate(320, 45)">
           <rect class="node-box" width="120" height="60" fill="url(#gradIngest)" stroke="#38bdf8"/>
-          <text class="node-title" x="60" y="24" fill="#f8fafc">R10 FEATURES</text>
-          <text class="node-sub" x="60" y="40">10 Stats Moments</text>
-          <text class="node-sub" x="60" y="52">StandardScaler</text>
+          <text class="node-title" x="60" y="35" fill="#f8fafc">R10 FEATURES</text>
         </g>
 
         <g transform="translate(480, 45)">
           <rect class="node-box" width="120" height="60" fill="url(#gradRF)" stroke="#38bdf8" style="animation: pulseGlow 2.5s infinite;"/>
-          <text class="node-title" x="60" y="24" fill="#ffffff">XGBOOST</text>
-          <text class="node-sub" x="60" y="40" fill="#e0f2fe">Champion Detector</text>
-          <text class="badge-tag" x="60" y="52" fill="#7dd3fc">R78 / R10 Contract</text>
+          <text class="node-title" x="60" y="35" fill="#ffffff">XGBOOST</text>
         </g>
 
         <g transform="translate(480, 125)">
           <rect class="node-box" width="120" height="54" fill="url(#gradIngest)" stroke="#f59e0b" style="animation: pulseGlowAmber 3s infinite;"/>
-          <text class="node-title" x="60" y="21" fill="#fbbf24">RULE ENGINE</text>
-          <text class="node-sub" x="60" y="36">RFC 793/1122</text>
-          <text class="node-sub" x="60" y="48">SYN / ICMP / Scan</text>
+          <text class="node-title" x="60" y="32" fill="#fbbf24">RULE ENGINE</text>
         </g>
 
         <g transform="translate(640, 45)">
           <rect class="node-box" width="120" height="60" fill="url(#gradIngest)" stroke="#38bdf8"/>
-          <text class="node-title" x="60" y="24" fill="#f8fafc">HYBRID VERDICT</text>
-          <text class="node-sub" x="60" y="40">Risk Arbitration</text>
-          <text class="node-sub" x="60" y="52">Source Activity</text>
+          <text class="node-title" x="60" y="35" fill="#f8fafc">HYBRID VERDICT</text>
         </g>
 
         <g transform="translate(800, 45)">
           <rect class="node-box" width="120" height="60" fill="url(#gradIngest)" stroke="#38bdf8"/>
-          <text class="node-title" x="60" y="24" fill="#38bdf8">TreeSHAP</text>
-          <text class="node-sub" x="60" y="40">Local Attributions</text>
-          <text class="node-sub" x="60" y="52">Explains Tree Models</text>
+          <text class="node-title" x="60" y="35" fill="#38bdf8">TreeSHAP</text>
         </g>
 
         <!-- NODES ROW 2 (Autonomous Response & Safety Gate) -->
-        <g transform="translate(700, 225)">
-          <rect class="node-box" width="120" height="60" fill="url(#gradIngest)" stroke="#818cf8"/>
-          <text class="node-title" x="60" y="24" fill="#a5b4fc">6D StateBuilder</text>
-          <text class="node-sub" x="60" y="40">[St, ΔSt, N_alert,</text>
-          <text class="node-sub" x="60" y="52">at-1, ct, vt]</text>
+        <g transform="translate(580, 225)">
+          <rect class="node-box" width="180" height="60" fill="url(#gradDQN)" stroke="#818cf8" style="animation: pulseGlow 2.5s infinite;"/>
+          <text class="node-title" x="90" y="35" fill="#ffffff">DUELING DQN</text>
         </g>
 
-        <g transform="translate(540, 225)">
-          <rect class="node-box" width="120" height="60" fill="url(#gradDQN)" stroke="#818cf8" style="animation: pulseGlow 2.5s infinite;"/>
-          <text class="node-title" x="60" y="24" fill="#ffffff">DUELING DQN</text>
-          <text class="node-sub" x="60" y="40" fill="#e0e7ff">Response Policy</text>
-          <text class="badge-tag" x="60" y="52" fill="#c7d2fe">4 Actions (Q-Values)</text>
+        <g transform="translate(340, 225)">
+          <rect class="node-box" width="160" height="60" fill="url(#gradSafety)" stroke="#f59e0b" style="animation: pulseGlowAmber 2.5s infinite;"/>
+          <text class="node-title" x="80" y="35" fill="#ffffff">SAFETY GATE</text>
         </g>
 
-        <g transform="translate(380, 225)">
-          <rect class="node-box" width="120" height="60" fill="url(#gradSafety)" stroke="#f59e0b" style="animation: pulseGlowAmber 2.5s infinite;"/>
-          <text class="node-title" x="60" y="24" fill="#ffffff">SAFETY GATE</text>
-          <text class="node-sub" x="60" y="40" fill="#fef3c7">Inviolable Shield</text>
-          <text class="node-sub" x="60" y="52">Cooldown / 5% Blast</text>
-        </g>
-
-        <g transform="translate(220, 225)">
-          <rect class="node-box" width="120" height="60" fill="url(#gradIngest)" stroke="#94a3b8"/>
-          <text class="node-title" x="60" y="24" fill="#f8fafc">ACTUATOR</text>
-          <text class="node-sub" x="60" y="40">Advisory / Dry-Run</text>
-          <text class="node-sub" x="60" y="52">Lab-Safe Actuation</text>
-        </g>
-
-        <g transform="translate(60, 225)">
-          <rect class="node-box" width="120" height="60" fill="url(#gradIngest)" stroke="#38bdf8"/>
-          <text class="node-title" x="60" y="24" fill="#38bdf8">EVENT MANAGER</text>
-          <text class="node-sub" x="60" y="40">Ring Buffer (5k)</text>
-          <text class="node-sub" x="60" y="52">Publish &amp; Subscribe</text>
+        <g transform="translate(80, 225)">
+          <rect class="node-box" width="170" height="60" fill="url(#gradIngest)" stroke="#38bdf8"/>
+          <text class="node-title" x="85" y="35" fill="#38bdf8">EVENT MANAGER</text>
         </g>
 
         <!-- NODES ROW 3 (UI & Persistent Storage Subsystems) -->
-        <g transform="translate(160, 330)">
-          <rect class="node-box" width="180" height="50" fill="url(#gradIngest)" stroke="#38bdf8"/>
-          <text class="node-title" x="90" y="22" fill="#38bdf8">SOC OPERATIONS CONSOLE</text>
-          <text class="node-sub" x="90" y="38">Real-Time Flows · TreeSHAP · Actions</text>
+        <g transform="translate(70, 330)">
+          <rect class="node-box" width="190" height="50" fill="url(#gradIngest)" stroke="#38bdf8"/>
+          <text class="node-title" x="95" y="30" fill="#38bdf8">SOC OPERATIONS CONSOLE</text>
         </g>
 
-        <g transform="translate(380, 395)">
-          <rect class="node-box" width="160" height="50" fill="url(#gradIngest)" stroke="#10b981"/>
-          <text class="node-title" x="80" y="20" fill="#34d399">ASYNC QUEUE WORKER</text>
-          <text class="node-sub" x="80" y="36">Bounded Queue (10k) · Batch</text>
+        <g transform="translate(400, 385)">
+          <rect class="node-box" width="500" height="60" fill="url(#gradPG)" stroke="#10b981" style="animation: pulseGlowGreen 3s infinite;"/>
+          <text class="node-title" x="250" y="35" fill="#ffffff">POSTGRESQL AUDIT &amp; PERSISTENCE SUBSYSTEM</text>
         </g>
-
-        <g transform="translate(640, 395)">
-          <rect class="node-box" width="160" height="50" fill="url(#gradPG)" stroke="#10b981" style="animation: pulseGlowGreen 3s infinite;"/>
-          <text class="node-title" x="80" y="20" fill="#ffffff">POSTGRESQL DATABASE</text>
-          <text class="node-sub" x="80" y="36" fill="#a7f3d0">Table: security_events (21 Cols)</text>
-        </g>
-
-        <g transform="translate(860, 395)">
-          <rect class="node-box" width="120" height="50" fill="url(#gradIngest)" stroke="#64748b"/>
-          <text class="node-title" x="60" y="20" fill="#94a3b8">JSONL AUDIT</text>
-          <text class="node-sub" x="60" y="36">Independent Log</text>
-        </g>
-
-        <rect x="420" y="365" width="460" height="18" rx="4" fill="#0f172a" stroke="#10b981" stroke-width="0.8"/>
-        <text x="650" y="378" font-size="9" fill="#10b981" font-weight="600" text-anchor="middle">
-          Event Audit &amp; Persistence Subsystem
-        </text>
       </svg>
     </div>
   </div>
 
-  <!-- Attack Simulation & Mode Controls Bar -->
+  <!-- Live Capture & PCAP Controls Bar -->
   <div class="control-bar">
     <div class="control-group">
-      <span class="control-label">Mode:</span>
-      <select id="select-mode" class="select-control" style="min-width: 170px;" onchange="switchMode()">
-        <option value="isolated_lab" selected>Isolated Lab Simulation</option>
-        <option value="live">Live Sniffing (wlo1)</option>
-        <option value="pcap">PCAP File Replay</option>
+      <span class="control-label">Source:</span>
+      <select id="select-mode" class="select-control" style="min-width: 295px;" onchange="onModeChange()">
+        <option value="live" selected>Live Network Capture (Real Wire)</option>
+        <option value="raw_pcap">Official Raw PCAP (CSE-CIC-IDS2018 AWS)</option>
+        <option value="pcap">Combined PCAP Replay (CIC-2017 + CSE-2018)</option>
       </select>
-
-      <span class="control-label" style="margin-left: 8px;">Scenario:</span>
-      <select id="select-scenario" class="select-control">
-        <option value="scenario_c_syn_burst">Scenario C: TCP SYN Flood Burst (Port 80)</option>
-        <option value="scenario_b_port_scan">Scenario B: Multi-Port Scan Recon (Ports 21-443)</option>
-        <option value="scenario_d_icmp_burst">Scenario D: ICMP Ping Flood Burst</option>
-        <option value="scenario_a_benign">Scenario A: Normal HTTP Browsing Session</option>
+    </div>
+    <div class="control-group">
+      <span class="control-label">Engine:</span>
+      <select id="select-engine" class="select-control" style="min-width: 215px;" onchange="onEngineChange()">
+        <option value="hybrid" selected>Hybrid (XGBoost + Rules)</option>
+        <option value="ml_only">ML Only (XGBoost)</option>
+        <option value="rules_only">Rules Only (Deterministic)</option>
       </select>
-      <button id="btn-launch-sim" class="btn btn-primary" onclick="launchSimulation()">
-        ⚡ Launch Scenario
-      </button>
-      <button id="btn-stop-sim" class="btn btn-secondary" onclick="stopSimulation()" disabled>
-        ⏹ Stop Scenario
-      </button>
     </div>
   </div>
 
@@ -1082,30 +1006,65 @@
   <!-- Two-Column Workspace -->
   <div class="split-layout">
 
-    <!-- Left Column: Live Traffic Stream & Flow Detection Queue -->
+    <!-- Left Column: Real-Time Wire Packets, Live Flows & Flow Detection Queue -->
     <div>
-      <!-- Live Traffic Ingestion Panel -->
+      <!-- Live Wire Packet Feed (collapsed by default to keep console clean) -->
       <div class="panel">
-        <div class="panel-header">
-          <div class="panel-title">1. Flow Ingestion Feed (Recent Wire Flows)</div>
-          <div class="panel-subtitle">Real-time packet arrivals and bidirectional flow assembly</div>
+        <div class="panel-header" style="cursor: pointer;" onclick="toggleSection('packets-body', 'toggle-packets-txt')">
+          <div>
+            <div class="panel-title">0. Live Wire Packet Stream (Real-Time Packets)</div>
+            <div class="panel-subtitle">Optional raw packet view · backend captures all packets continuously</div>
+          </div>
+          <span id="toggle-packets-txt" style="font-size: 0.72rem; color: var(--accent); font-weight: 600;">▸ Expand</span>
         </div>
-        <div class="panel-body" style="padding: 0;">
+        <div class="panel-body" id="packets-body" style="padding: 0; max-height: 220px; display: none;">
+          <table class="data-table" id="table-packets">
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>Proto</th>
+                <th>Flags</th>
+                <th>Real Packet Endpoints (Src IP:Port → Dst IP:Port)</th>
+                <th>Bytes</th>
+              </tr>
+            </thead>
+            <tbody id="tbody-packets">
+              <tr>
+                <td colspan="5" style="text-align: center; color: var(--text-dim); padding: 16px;">
+                  Awaiting live wire packets. Click "▶ Start Monitoring" to sniff real network traffic.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Live Traffic Ingestion Panel (collapsed by default to keep console clean) -->
+      <div class="panel">
+        <div class="panel-header" style="cursor: pointer;" onclick="toggleSection('traffic-body', 'toggle-traffic-txt')">
+          <div>
+            <div class="panel-title">1. Bidirectional Flow Engine Feed</div>
+            <div class="panel-subtitle">Optional flow feed · backend aggregates and scores flows continuously</div>
+          </div>
+          <span id="toggle-traffic-txt" style="font-size: 0.72rem; color: var(--accent); font-weight: 600;">▸ Expand</span>
+        </div>
+        <div class="panel-body" id="traffic-body" style="padding: 0; max-height: 250px; display: none;">
           <table class="data-table" id="table-traffic">
             <thead>
               <tr>
                 <th>Time</th>
-                <th>Flow ID</th>
+                <th>Flow</th>
+                <th>Stage</th>
                 <th>Proto</th>
                 <th>Endpoints (Src → Dst)</th>
-                <th>Packets</th>
+                <th>Pkts</th>
                 <th>Duration</th>
               </tr>
             </thead>
             <tbody id="tbody-traffic">
               <tr>
-                <td colspan="6" style="text-align: center; color: var(--text-dim); padding: 20px;">
-                  Awaiting packet stream. Click "Start Monitoring" or launch a scenario.
+                <td colspan="7" style="text-align: center; color: var(--text-dim); padding: 18px;">
+                  Awaiting flow snapshots. Click "▶ Start Monitoring" to begin live analysis.
                 </td>
               </tr>
             </tbody>
@@ -1116,26 +1075,32 @@
       <!-- Flow Detection Queue (Operational Pipeline) -->
       <div class="panel">
         <div class="panel-header">
-          <div class="panel-title">2. Flow Threat Evaluation Queue (Operational Pipeline)</div>
-          <div class="panel-subtitle">Click any row to inspect Decision Provenance &amp; TreeSHAP</div>
+          <div>
+            <div class="panel-title">2. Flow Threat Evaluation Queue (ML + Rules + DQN + Gate)</div>
+            <div class="panel-subtitle">Click any flow row to inspect its TreeSHAP &amp; Dueling DQN decision on the right</div>
+          </div>
+          <div style="display: flex; gap: 6px; align-items: center;">
+            <button class="btn btn-secondary" id="btn-filter-attacks" onclick="setQueueFilter('attacks')" style="padding: 3px 10px; font-size: 0.72rem;">Attacks Only</button>
+            <button class="btn btn-primary" id="btn-filter-all" onclick="setQueueFilter('all')" style="padding: 3px 10px; font-size: 0.72rem;">All Flows</button>
+          </div>
         </div>
-        <div class="panel-body" style="padding: 0;">
+        <div class="panel-body" style="padding: 0; max-height: 420px;">
           <table class="data-table" id="table-detection">
             <thead>
               <tr>
-                <th>Flow ID</th>
+                <th>Flow / Endpoints</th>
                 <th>Verdict</th>
                 <th>Source</th>
-                <th>Threat Score</th>
-                <th>DQN Recommended Action</th>
-                <th>Safety Gate Status</th>
+                <th>XGB / RF Score</th>
+                <th>DQN Action</th>
+                <th>Safety Gate</th>
                 <th>Rule Matches</th>
               </tr>
             </thead>
             <tbody id="tbody-detection">
               <tr>
-                <td colspan="7" style="text-align: center; color: var(--text-dim); padding: 24px;">
-                  Awaiting completed flow evaluations...
+                <td colspan="7" style="text-align: center; color: var(--text-dim); padding: 20px;">
+                  Awaiting live flow evaluations...
                 </td>
               </tr>
             </tbody>
@@ -1147,18 +1112,18 @@
     <!-- Right Column: SOC Incident Decision Card -->
     <div>
       <div class="panel card-decision">
-        <div class="panel-header" style="background: var(--bg-elevated); border-bottom: 1px solid var(--border-light);">
-          <div>
-            <div class="panel-title" style="color: var(--accent); display: flex; align-items: center; gap: 8px;">
-              <span>🛡️ SOC INCIDENT DECISION CARD</span>
-              <span class="badge" id="card-flow-badge" style="background: var(--bg-subtle); color: var(--text-main);">FLOW #--</span>
+        <div class="panel-header" style="background: var(--bg-elevated); border-bottom: 1px solid var(--border-light); align-items: center; gap: 12px;">
+          <div style="min-width: 0; flex: 1;">
+            <div class="panel-title" style="color: var(--accent); display: flex; align-items: center; gap: 8px; flex-wrap: nowrap;">
+              <span style="white-space: nowrap;">🛡️ SOC INCIDENT DECISION CARD</span>
+              <span class="badge" id="card-flow-badge" style="background: var(--bg-subtle); color: var(--text-main); white-space: nowrap; flex-shrink: 0;">FLOW #--</span>
             </div>
-            <div class="panel-subtitle mono" id="card-endpoints-subtitle" style="margin-top: 2px;">
+            <div class="panel-subtitle mono" id="card-endpoints-subtitle" style="margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
               Select a flow from the queue to inspect decision provenance
             </div>
           </div>
-          <div id="card-verdict-pill">
-            <span class="badge badge-none">WAITING</span>
+          <div id="card-verdict-pill" style="flex-shrink: 0; white-space: nowrap;">
+            <span class="badge badge-none" style="white-space: nowrap;">WAITING</span>
           </div>
         </div>
 
@@ -1177,7 +1142,7 @@
               </div>
               <div class="soc-metric-tile">
                 <span class="tile-label">Perception Engine</span>
-                <span class="tile-val" id="soc-model-badge" style="color: var(--accent);">XGBoost Champion (R₁₀)</span>
+                <span class="tile-val" id="soc-model-badge" style="color: var(--accent);">Unified XGBoost Champion (R₁₀)</span>
               </div>
               <div class="soc-metric-tile" style="grid-column: span 2;">
                 <span class="tile-label">Deterministic RFC Rule Matches</span>
@@ -1191,7 +1156,9 @@
             <div class="soc-section-hdr">
               <span class="soc-point-badge">POINT 2</span>
               <span class="soc-point-title">TreeSHAP FEATURE ATTRIBUTION WATERFALL</span>
-              <span style="font-size: 0.68rem; color: var(--text-dim); margin-left: auto;">Base: <strong id="shap-base-val">0.500</strong></span>
+              <span style="font-size: 0.68rem; color: var(--text-dim); margin-left: auto;">
+                <span id="shap-explainer-meta" style="color: var(--accent);"></span> · Base: <strong id="shap-base-val">0.500</strong>
+              </span>
             </div>
             <div id="shap-bars-container">
               <div style="text-align: center; color: var(--text-dim); padding: 18px 8px; font-size: 0.74rem;">
@@ -1216,6 +1183,12 @@
                 <span class="tile-val" id="soc-causal-state" style="font-size: 0.72rem; color: var(--accent-indigo);">[Sₜ, ΔSₜ, N_alert, aₜ₋₁, cₜ, vₜ]</span>
               </div>
             </div>
+            <div id="dqn-q-bars" style="margin-top: 8px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; font-family: var(--font-mono); font-size: 0.68rem;">
+              <div class="soc-metric-tile"><span class="tile-label">Q(ALLOW)</span><span id="q-val-0">--</span></div>
+              <div class="soc-metric-tile"><span class="tile-label">Q(ALERT)</span><span id="q-val-1">--</span></div>
+              <div class="soc-metric-tile"><span class="tile-label">Q(RATE_LIM)</span><span id="q-val-2">--</span></div>
+              <div class="soc-metric-tile"><span class="tile-label">Q(ISOLATE)</span><span id="q-val-3">--</span></div>
+            </div>
           </div>
 
           <!-- Point 4: Deterministic Safety Gate Invariant Shield -->
@@ -1227,8 +1200,8 @@
             
             <div class="safety-invariants-box">
               <div class="invariant-item">
-                <span class="inv-name">🛡️ Gateway / DNS Shield:</span>
-                <span class="inv-status" id="inv-gw-status" style="color: var(--status-green);">PASS (Non-Critical Asset)</span>
+                <span class="inv-name">🛡️ Gateway / Local Host Shield:</span>
+                <span class="inv-status" id="inv-gw-status" style="color: var(--status-green);">PASS (Non-Critical Host)</span>
               </div>
               <div class="invariant-item">
                 <span class="inv-name">🌐 Subnet Blast Radius:</span>
@@ -1245,34 +1218,20 @@
               <span class="strip-val" id="resp-enforced-action" style="color: var(--status-green);">ALLOW (Permitted)</span>
             </div>
 
-            <!-- Active Firewall Telemetry & Controls -->
+            <!-- Live Target Enforcement Telemetry -->
             <div class="firewall-controls-box">
               <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
                 <span style="font-weight: 700; font-size: 0.72rem; text-transform: uppercase; color: var(--text-muted);">
-                  Lab Firewall Enforcement (10.200.1.2)
+                  Response Posture · Target (<span id="fw-target-ip">Awaiting flow</span>)
                 </span>
-                <span id="fw-badge" class="badge badge-benign">TRAFFIC PERMITTED</span>
+                <span id="fw-badge" class="badge badge-benign">OBSERVATIONAL / ADVISORY</span>
               </div>
-              <div style="display: flex; gap: 8px; font-size: 0.72rem; font-family: var(--font-mono); margin-bottom: 8px; color: var(--text-dim);" id="fw-telemetry">
-                <span>Drops: <strong id="fw-drops" style="color: var(--status-red);">0 pkts</strong></span>
+              <div style="display: flex; gap: 8px; font-size: 0.72rem; font-family: var(--font-mono); color: var(--text-dim);" id="fw-telemetry">
+                <span>Active Rules: <strong id="fw-rule-id">None</strong></span>
                 <span>•</span>
-                <span>Rule: <strong id="fw-rule-id">None</strong></span>
+                <span>Blocked Pkts: <strong id="fw-drops" style="color: var(--status-red);">0 pkts</strong></span>
                 <span>•</span>
                 <span>TTL: <strong id="fw-ttl">—</strong></span>
-              </div>
-              <div style="display: flex; gap: 6px; flex-wrap: wrap;">
-                <button id="btn-demo-block" class="btn btn-danger" style="font-size: 0.72rem; padding: 4px 8px;" onclick="blockAttacker()">
-                  🛡️ Block Attacker
-                </button>
-                <button id="btn-demo-unblock" class="btn btn-secondary" style="font-size: 0.72rem; padding: 4px 8px;" onclick="unblockAttacker()">
-                  ↺ Rollback / Unblock
-                </button>
-                <button id="btn-demo-ping" class="btn btn-primary" style="font-size: 0.72rem; padding: 4px 8px;" onclick="testPingConnectivity()">
-                  📡 Test Reachability
-                </button>
-              </div>
-              <div id="ping-test-status" style="margin-top: 6px; font-size: 0.72rem; font-family: var(--font-mono); color: var(--text-muted);">
-                Ready. Click "Test Reachability" to verify end-to-end packet delivery.
               </div>
             </div>
           </div>
@@ -1282,55 +1241,11 @@
     </div>
   </div>
 
-  <!-- Bottom Latency & Pipeline Performance Panel -->
-  <div class="panel">
-    <div class="panel-header">
-      <div class="panel-title">3. Pipeline Latency &amp; Empirical Percentiles</div>
-      <div class="panel-subtitle">Real measured CPU execution latencies (P50 / P95 / P99)</div>
-    </div>
-    <div class="panel-body">
-      <div class="latency-grid">
-        <div class="latency-tile">
-          <div class="latency-tile-val" id="lat-p50">-- ms</div>
-          <div class="latency-tile-lbl">P50 (Median Sub-ms Perception)</div>
-        </div>
-        <div class="latency-tile">
-          <div class="latency-tile-val" id="lat-p95">-- ms</div>
-          <div class="latency-tile-lbl">P95 Tail Latency</div>
-        </div>
-        <div class="latency-tile">
-          <div class="latency-tile-val" id="lat-p99">-- ms</div>
-          <div class="latency-tile-lbl">P99 Maximum Bound</div>
-        </div>
-      </div>
-      <div style="display: flex; justify-content: space-between; font-size: 0.74rem; font-weight: 600; color: var(--text-muted); margin-top: 8px;">
-        <span>Rate: <strong id="tp-pps" style="color: var(--accent);">0.0</strong> pkts/s</span>
-        <span>Flows: <strong id="tp-fps" style="color: var(--accent);">0.0</strong> flows/s</span>
-        <span>Queue Drops: <strong style="color: var(--status-green);">0</strong></span>
-      </div>
-    </div>
-  </div>
-
-  <!-- Event Timeline Panel -->
-  <div class="panel">
-    <div class="panel-header">
-      <div class="panel-title">4. Real-Time SOC Audit Timeline</div>
-      <div class="panel-subtitle">Chronological stream of genuine capture, detection, and mitigation events</div>
-    </div>
-    <div class="panel-body" style="max-height: 200px;">
-      <div class="timeline-list" id="timeline-list">
-        <div style="text-align: center; color: var(--text-dim); padding: 14px;">
-          No events recorded. Start monitoring to begin event logging.
-        </div>
-      </div>
-    </div>
-  </div>
-
   <!-- Passive WiFi Device Discovery Panel -->
   <div class="panel">
     <div class="panel-header" style="display: flex; justify-content: space-between; align-items: center;">
       <div>
-        <div class="panel-title">5. 📱 Live WiFi Network &amp; Passive Device Discovery</div>
+        <div class="panel-title">3. 📱 Live WiFi Network &amp; Passive Device Discovery</div>
         <div class="panel-subtitle" id="demo-device-network">Scanning WiFi interface...</div>
       </div>
       <div style="display: flex; gap: 8px; align-items: center;">

@@ -54,11 +54,18 @@ class AlertEvent:
     safety_override: bool = False
     override_reason: str | None = None
     stage_latencies_ms: dict[str, float] = field(default_factory=dict)
+    is_partial: bool = False
+    flow_stage: str = "COMPLETED"  # "FAST_PATH" | "MID_FLOW" | "COMPLETED"
+    snapshot_seq: int = 0
+    confirmation_state: str = "CONFIRMED"
+    causal_state: list[float] | None = None
+    dqn_q_values: list[float] | None = None
+    hybrid_threat_score: float | None = None
 
 
 @dataclass
 class FlowObservation:
-    """Per-flow observation record for every completed flow (benign or attack)."""
+    """Per-flow observation record for every completed flow or active streaming snapshot."""
 
     timestamp: str
     flow_id: int
@@ -87,6 +94,35 @@ class FlowObservation:
     safety_override: bool = False
     override_reason: str | None = None
     stage_latencies_ms: dict[str, float] = field(default_factory=dict)
+    is_partial: bool = False
+    flow_stage: str = "COMPLETED"  # "FAST_PATH" | "MID_FLOW" | "COMPLETED"
+    snapshot_seq: int = 0
+    confirmation_state: str = "BENIGN"  # "CONFIRMED" | "MONITORING_HYSTERESIS" | "BENIGN"
+    causal_state: list[float] | None = None
+    dqn_q_values: list[float] | None = None
+    hybrid_threat_score: float | None = None
+
+
+def _is_benign_lan_multicast_noise(flow: Flow) -> bool:
+    """Identify standard LAN multicast/broadcast discovery traffic (mDNS, SSDP, DHCP, IGMP)
+    that should not trigger false ML alarms on live Wi-Fi/Ethernet interfaces.
+    Note: TCP packets from 0.0.0.0/255.255.255.255 are NEVER ignored (spoofing rule applies).
+    """
+    dst_ip = (flow.dest_first_ip or flow.key.endpoint_b or "").strip()
+    proto = flow.key.protocol
+    if not dst_ip:
+        return False
+    # IPv4 multicast 224.0.0.0/4 (mDNS 224.0.0.251, SSDP 239.255.255.250, IGMP)
+    try:
+        first_octet = int(dst_ip.split(".", 1)[0])
+        if 224 <= first_octet <= 239:
+            return True
+    except (ValueError, IndexError):
+        pass
+    # UDP broadcast (DHCP, NetBIOS, LAN discovery) — never suppress TCP
+    if proto == 17 and (dst_ip == "255.255.255.255" or dst_ip.endswith(".255")):
+        return True
+    return False
 
 
 class LiveLabMonitor:
@@ -107,6 +143,15 @@ class LiveLabMonitor:
         state_builder: Any | None = None,
         benchmark: str = "cicids2017",
         idle_timeout_s: float | None = None,
+        streaming_snapshots: bool = False,
+        snapshot_interval_s: float = 1.0,
+        snapshot_packet_stride: int = 20,
+        min_packets_for_snapshot: int = 5,
+        min_duration_ms_for_snapshot: float = 50.0,
+        half_open_timeout_s: float | None = None,
+        partial_alert_threshold: float = 0.75,
+        partial_confirm_hits: int = 2,
+        detection_engine: str = "hybrid",
     ) -> None:
         self.engine = engine
         self.inference_service = inference_service
@@ -121,9 +166,21 @@ class LiveLabMonitor:
         self.state_builder = state_builder
         self.benchmark = benchmark
         self.idle_timeout_s = idle_timeout_s or (engine.idle_timeout_s if engine is not None else 120.0)
+        self.streaming_snapshots = streaming_snapshots
+        self.snapshot_interval_s = snapshot_interval_s
+        self.snapshot_packet_stride = snapshot_packet_stride
+        self.min_packets_for_snapshot = min_packets_for_snapshot
+        self.min_duration_ms_for_snapshot = min_duration_ms_for_snapshot
+        self.half_open_timeout_s = half_open_timeout_s
+        self.partial_alert_threshold = max(alert_threshold, float(partial_alert_threshold))
+        self.partial_confirm_hits = max(1, int(partial_confirm_hits))
+        self.detection_engine = (
+            detection_engine if detection_engine in ("hybrid", "ml_only", "rules_only") else "hybrid"
+        )
         self.alerts: list[AlertEvent] = []
         self.observations: deque[FlowObservation] = deque(maxlen=max_observations)
         self._last_alert_time: dict[str, float] = {}
+        self._partial_ml_hits: dict[Any, int] = {}
         self._running = False
         self._builder: FlowBuilder | None = None
         self._flow_idx: int = 0
@@ -136,14 +193,22 @@ class LiveLabMonitor:
     ) -> list[AlertEvent]:
         """Ingest streaming packets in userland/test mode, evaluate flows, and emit alerts.
 
-        Every completed flow produces a FlowObservation (streamed to
-        ``on_flow_callback``); attack detections additionally produce an
-        AlertEvent (streamed to ``on_alert_callback``).
+        Every completed flow (and in streaming mode, every live mid-flow snapshot) produces
+        a FlowObservation; confirmed attack detections additionally produce an AlertEvent.
         """
-        builder = FlowBuilder(idle_timeout_s=self.idle_timeout_s)
+        builder = FlowBuilder(
+            idle_timeout_s=self.idle_timeout_s,
+            streaming_snapshots=self.streaming_snapshots,
+            snapshot_interval_s=self.snapshot_interval_s,
+            snapshot_packet_stride=self.snapshot_packet_stride,
+            min_packets_for_snapshot=self.min_packets_for_snapshot,
+            min_duration_ms_for_snapshot=self.min_duration_ms_for_snapshot,
+            half_open_timeout_s=self.half_open_timeout_s,
+        )
         self._builder = builder
         self.alerts.clear()
         self._last_alert_time.clear()
+        self._partial_ml_hits.clear()
         self._flow_idx = 0
 
         for pkt in packet_generator:
@@ -157,6 +222,16 @@ class LiveLabMonitor:
             self._evaluate_and_alert(fl, self._flow_idx, mode=mode)
 
         return list(self.alerts)
+
+    def sweep_idle_flows(self, now: float | None = None, mode: str = "live") -> int:
+        """Expire idle or half-open flows even during quiet traffic windows."""
+        if self._builder is None:
+            return 0
+        expired = self._builder.check_timeouts(now if now is not None else time.time())
+        for fl in expired:
+            self._flow_idx += 1
+            self._evaluate_and_alert(fl, self._flow_idx, mode=mode)
+        return len(expired)
 
     def flush_flows(self, mode: str = "live") -> list[FlowObservation]:
         """Flush any active flows from the builder and evaluate them immediately."""
@@ -181,8 +256,18 @@ class LiveLabMonitor:
         fusion_score: float | None = None
         inf_source = "XGBOOST"
 
+        eng_mode = self.detection_engine if self.detection_engine in ("hybrid", "ml_only", "rules_only") else "hybrid"
+        use_ml = eng_mode in ("hybrid", "ml_only")
+        use_rules = eng_mode in ("hybrid", "rules_only")
+
         t0_inf = time.perf_counter()
-        if self.inference_service is not None and hasattr(self.inference_service, "infer"):
+        if not use_ml:
+            pred = 0
+            conf = 0.0
+            rf_score = 0.0
+            xgb_score = 0.0
+            inf_source = "RULE"
+        elif self.inference_service is not None and hasattr(self.inference_service, "infer"):
             inf_res = self.inference_service.infer(
                 features=features,
                 session_key=session_key,
@@ -208,14 +293,75 @@ class LiveLabMonitor:
 
         proto = "TCP" if flow.key.protocol == 6 else ("UDP" if flow.key.protocol == 17 else f"PROTO_{flow.key.protocol}")
 
-        # Deterministic rule checks (independent of ML model)
+        # Deterministic rule checks (independent of ML model; skipped in ml_only mode)
         t0_rules = time.perf_counter()
-        rule_matches = self.rule_engine.evaluate_flow(flow)
-        rule_ids = [r.rule_id for r in rule_matches]
-        rule_alert = len(rule_matches) > 0
-        model_alert = bool(pred == 1 and conf >= self.alert_threshold)
-        is_alert = model_alert or rule_alert
+        if use_rules:
+            rule_matches = self.rule_engine.evaluate_flow(flow)
+            rule_ids = [r.rule_id for r in rule_matches]
+            rule_alert = len(rule_matches) > 0
+        else:
+            rule_matches = []
+            rule_ids = []
+            rule_alert = False
+        raw_model_alert = bool(use_ml and pred == 1 and conf >= self.alert_threshold)
         t_rules_ms = (time.perf_counter() - t0_rules) * 1000.0
+
+        # Flow lifecycle stage & 3-layer Anti-False-Alarm Confirmation Gate for mid-flow snapshots
+        is_partial = bool(getattr(flow, "is_partial", False))
+        fast_path = bool(getattr(flow, "fast_path_triggered", False))
+        snap_seq = int(getattr(flow, "snapshot_seq", 0))
+        flow_stage = "FAST_PATH" if fast_path else ("MID_FLOW" if is_partial else "COMPLETED")
+
+        # Suppress false ML alarms on background LAN multicast/broadcast discovery noise in live mode
+        if mode == "live" and not rule_alert and _is_benign_lan_multicast_noise(flow):
+            raw_model_alert = False
+            pred = 0
+
+        if is_partial:
+            if rule_alert:
+                # Deterministic RFC/volumetric/port-scan rules have 0% FP and confirm immediately
+                model_alert = raw_model_alert
+                is_alert = True
+                confirmation_state = "CONFIRMED"
+            elif raw_model_alert:
+                # Mid-flow ML-only anti-false-alarm gate:
+                # Require stricter threshold OR dual-detector agreement AND consecutive hysteresis hits
+                # (except unanimous high-confidence Champion + Challenger consensus).
+                unanimous_high = bool(conf >= 0.92 and rf_score >= 0.65)
+                strong_partial = bool(
+                    conf >= self.partial_alert_threshold
+                    or (conf >= self.alert_threshold and rf_score >= self.alert_threshold)
+                )
+                if strong_partial:
+                    hits = self._partial_ml_hits.get(flow.key, 0) + 1
+                    self._partial_ml_hits[flow.key] = hits
+                    if unanimous_high or hits >= self.partial_confirm_hits:
+                        model_alert = True
+                        is_alert = True
+                        confirmation_state = "CONFIRMED"
+                    else:
+                        # Single transient micro-window spike: log for visibility, suppress false alarm
+                        model_alert = False
+                        is_alert = False
+                        pred = 0
+                        confirmation_state = "MONITORING_HYSTERESIS"
+                else:
+                    self._partial_ml_hits.pop(flow.key, None)
+                    model_alert = False
+                    is_alert = False
+                    pred = 0
+                    confirmation_state = "BENIGN"
+            else:
+                self._partial_ml_hits.pop(flow.key, None)
+                model_alert = False
+                is_alert = False
+                confirmation_state = "BENIGN"
+        else:
+            # Completed flow: clean up partial tracker and apply unchanged frozen decision boundary
+            self._partial_ml_hits.pop(flow.key, None)
+            model_alert = raw_model_alert
+            is_alert = model_alert or rule_alert
+            confirmation_state = "CONFIRMED" if is_alert else "BENIGN"
 
         if model_alert and rule_alert:
             detection_source = "HYBRID"
@@ -233,21 +379,27 @@ class LiveLabMonitor:
             rule_floor = 0.85 if has_high else 0.65
             threat_score = max(conf, rule_floor)
 
-        # Advisory DQN response policy and deterministic safety gate evaluation
+        # Advisory DQN response policy and deterministic safety gate evaluation.
+        # For benign/unconfirmed mid-flow snapshots, keep ALLOW without advancing safety-gate cooldowns.
         dqn_action_str: str | None = None
         enforced_action_str: str | None = None
         override_applied = False
         override_reason: str | None = None
+        causal_state_list: list[float] | None = None
+        dqn_q_list: list[float] | None = None
 
         t0_resp = time.perf_counter()
-        if self.state_builder is not None and self.policy is not None and self.safety_gate is not None:
+        should_eval_response = (not is_partial) or is_alert
+        if should_eval_response and self.state_builder is not None and self.policy is not None and self.safety_gate is not None:
             try:
                 import torch
                 from xrlids.response.types import Action
                 bytes_per_s = features.get("flow_bytes_per_s", 0.0)
                 state_vec = self.state_builder.build_state(attack_score=threat_score, flow_bytes_per_s=bytes_per_s)
+                causal_state_list = [round(float(x), 4) for x in state_vec]
                 with torch.no_grad():
                     q_vals = self.policy(torch.from_numpy(state_vec).float().unsqueeze(0))
+                    dqn_q_list = [round(float(x), 3) for x in q_vals[0].tolist()]
                     proposed_idx = int(torch.argmax(q_vals, dim=-1).item())
                     proposed_action = Action(proposed_idx)
                 dqn_action_str = proposed_action.name
@@ -267,6 +419,15 @@ class LiveLabMonitor:
                 )
             except Exception as exc:
                 logger.debug("Policy/safety gate evaluation bypassed for flow %d: %s", flow_idx, exc)
+        elif is_partial and self.policy is not None:
+            dqn_action_str = "ALLOW"
+            enforced_action_str = "ALLOW"
+            if self.state_builder is not None:
+                try:
+                    sv = self.state_builder.build_state(attack_score=threat_score, flow_bytes_per_s=features.get("flow_bytes_per_s", 0.0))
+                    causal_state_list = [round(float(x), 4) for x in sv]
+                except Exception:
+                    pass
         t_resp_ms = (time.perf_counter() - t0_resp) * 1000.0
         t_total_ms = (time.perf_counter() - t_pipeline_start) * 1000.0
 
@@ -308,6 +469,13 @@ class LiveLabMonitor:
             safety_override=override_applied,
             override_reason=override_reason,
             stage_latencies_ms=latencies,
+            is_partial=is_partial,
+            flow_stage=flow_stage,
+            snapshot_seq=snap_seq,
+            confirmation_state=confirmation_state,
+            causal_state=causal_state_list,
+            dqn_q_values=dqn_q_list,
+            hybrid_threat_score=round(threat_score, 4),
         )
         self.observations.append(observation)
         if self.on_flow_callback is not None:
@@ -356,6 +524,14 @@ class LiveLabMonitor:
                 enforced_action=enforced_action_str,
                 safety_override=override_applied,
                 override_reason=override_reason,
+                stage_latencies_ms=latencies,
+                is_partial=is_partial,
+                flow_stage=flow_stage,
+                snapshot_seq=snap_seq,
+                confirmation_state=confirmation_state,
+                causal_state=causal_state_list,
+                dqn_q_values=dqn_q_list,
+                hybrid_threat_score=round(threat_score, 4),
             )
             self.alerts.append(alert)
             if self.on_alert_callback is not None:

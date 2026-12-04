@@ -37,12 +37,14 @@ results/**/predictions_test.csv
 
 # Canonical model artifacts tracked for deployment and evaluation
 !models/rf/*.joblib
+!models/unified/*.joblib
 !models/lstm/*.pt
 !models/dqn/*.pt
 !models/fusion/*.json
 !models/multiclass/*.joblib
 
 # Flagship experiment checkpoints and preprocessors for replay & dashboard
+!results/experiments/EXP-P1-UNIFIED-R10-001/*.joblib
 !results/experiments/EXP-P1-CIC2017-R10-001/*.joblib
 !results/experiments/EXP-P1-CIC2017-R10-001/*.pt
 !results/experiments/EXP-P1-CSE2018-R10-MULTI-001/*.joblib
@@ -66,6 +68,8 @@ reports/figures/*
 # Live capture artifacts
 *.pcap
 !data/demo/sample_traffic.pcap
+!data/demo/combined_traffic.pcap
+!data/demo/cse2018_official_raw_slice.pcap
 *.pcapng
 
 # Logs
