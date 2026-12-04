@@ -16,7 +16,9 @@ from xrlids.rules.correlation import (
     DDoSCorrelationResult,
     MultiFlowDDoSCorrelator,
     MultiFlowPortScanCorrelator,
+    MultiFlowSlowHttpCorrelator,
     PortScanCorrelationResult,
+    SlowHttpCorrelationResult,
 )
 
 if TYPE_CHECKING:
@@ -274,6 +276,17 @@ class RuleEngine:
         "RULE-IP-SPOOF-RESERVED": ("src_ip", "dst_ip"),
         "RULE-TCP-INVALID-FLAGS": ("packet_tcp_flags",),
         "RULE-ICMP-FLOOD": ("protocol", "packet_count"),
+        "RULE-SLOW-HTTP-DOS": (
+            "flow_duration_ms",
+            "flow_packets_per_s",
+            "flow_bytes_per_s",
+            "packet_length_mean",
+            "syn_count",
+            "ack_count",
+            "src_ip",
+            "dst_ip",
+            "dst_port",
+        ),
     }
 
     def __init__(
@@ -281,9 +294,11 @@ class RuleEngine:
         rules: Sequence[SecurityRule] | None = None,
         port_scan_correlator: MultiFlowPortScanCorrelator | None = None,
         ddos_correlator: MultiFlowDDoSCorrelator | None = None,
+        slow_http_correlator: MultiFlowSlowHttpCorrelator | None = None,
     ) -> None:
         self.port_scan_correlator = port_scan_correlator or MultiFlowPortScanCorrelator()
         self.ddos_correlator = ddos_correlator or MultiFlowDDoSCorrelator()
+        self.slow_http_correlator = slow_http_correlator or MultiFlowSlowHttpCorrelator()
         if rules is None:
             self.rules = self.get_default_rules()
         else:
@@ -292,9 +307,10 @@ class RuleEngine:
         self.last_unavailable_rules: list[str] = []
 
     def reset_correlators(self) -> None:
-        """Reset stateful cross-flow port scan and DDoS correlators."""
+        """Reset stateful cross-flow port scan, DDoS, and slow-HTTP correlators."""
         self.port_scan_correlator.reset()
         self.ddos_correlator.reset()
+        self.slow_http_correlator.reset()
 
     def get_default_rules(self) -> list[SecurityRule]:
         """Return the standard suite of deterministic security rules."""
@@ -355,6 +371,13 @@ class RuleEngine:
                 description="Checks for volumetric ICMP echo floods exceeding 20 packets or 20 pkts/s.",
                 evaluator=_eval_icmp_flood,
             ),
+            SecurityRule(
+                rule_id="RULE-SLOW-HTTP-DOS",
+                name="Slow HTTP DoS / Held-Session Exhaustion",
+                severity="HIGH",
+                description="Tracks sliding-window multi-socket slow low-rate TCP/HTTP held connections targeting the same endpoint.",
+                evaluator=lambda flow: self._eval_slow_http_dos(flow),
+            ),
         ]
 
     def _eval_port_scan_multi_flow(self, flow: Flow) -> RuleMatch | None:
@@ -362,10 +385,20 @@ class RuleEngine:
 
         For active mid-flow streaming snapshots, avoids double-counting repeated checkpoints
         of the same ongoing flow (only snapshot_seq <= 1 or closed flows record a probe).
+        Rejects ACK-only trailing server response/teardown packets with zero SYNs.
         """
         if flow.key.protocol != 6:
             return None
         if getattr(flow, "is_partial", False) and getattr(flow, "snapshot_seq", 0) > 1:
+            return None
+        # Only TCP connection-initiation probes (SYN or stealth scan invalid flags) count as probes.
+        # Reverse server close/ACK teardown packets (syn_count=0, ack_count>=1) must never be counted.
+        has_scan_init = (flow.syn_count > 0) or (getattr(flow, "invalid_flags_count", 0) > 0)
+        if not has_scan_init:
+            return None
+        # Established multi-packet TCP data sessions with clean ACK traffic (no RST)
+        # are normal client/server connections, not port-scan probes.
+        if flow.ack_count >= 4 and flow.total_bytes > 500 and flow.rst_count == 0:
             return None
 
         src_ip = flow.source_first_ip or flow.key.endpoint_a
@@ -378,7 +411,7 @@ class RuleEngine:
             dest_ip=dst_ip,
             dest_port=dst_port,
             timestamp=ts,
-            is_syn=flow.syn_count > 0,
+            is_syn=has_scan_init,
             is_ack=flow.ack_count > 0,
         )
         if corr_res and corr_res.is_port_scan:
@@ -388,6 +421,53 @@ class RuleEngine:
                 severity=corr_res.severity,
                 description=corr_res.description,
                 matched_value=f"unique_ports={corr_res.unique_ports_count}, target={corr_res.target_ip}",
+            )
+        return None
+
+    def _eval_slow_http_dos(self, flow: Flow) -> RuleMatch | None:
+        """Evaluate sliding-window multi-socket Slow HTTP DoS / connection exhaustion."""
+        if flow.key.protocol != 6:
+            return None
+        if flow.syn_count < 1 or flow.ack_count < 2 or flow.rst_count > 0:
+            return None
+        dur_ms = float(getattr(flow, "duration_ms", 0.0))
+        pkt_count = int(getattr(flow, "packet_count", 0))
+        if dur_ms < 4500.0 or pkt_count <= 0 or pkt_count > 15:
+            return None
+
+        dur_s = max(dur_ms / 1000.0, 1e-6)
+        pps = pkt_count / dur_s
+        bps = float(getattr(flow, "total_bytes", 0)) / dur_s
+        mean_len = float(getattr(flow, "total_bytes", 0)) / max(pkt_count, 1)
+        if pps > 3.0 or bps > 500.0 or mean_len > 350.0:
+            return None
+
+        src_ip = flow.source_first_ip or flow.key.endpoint_a
+        dst_ip = flow.dest_first_ip or flow.key.endpoint_b
+        src_port = int(flow.source_first_port or flow.key.port_a)
+        dst_port = int(flow.dest_first_port or flow.key.port_b)
+        # Exempt local loopback IPC on ephemeral server ports (>= 32768) such as IDE/LSP bridges
+        if src_ip.startswith("127.") and dst_ip.startswith("127.") and dst_port >= 32768:
+            return None
+        ts = getattr(flow, "last_time", getattr(flow, "end_time", getattr(flow, "start_time", time.monotonic())))
+
+        corr_res = self.slow_http_correlator.record_slow_flow(
+            source_ip=src_ip,
+            dest_ip=dst_ip,
+            source_port=src_port,
+            dest_port=dst_port,
+            timestamp=ts,
+        )
+        if corr_res and corr_res.is_slow_http:
+            return RuleMatch(
+                rule_id=corr_res.rule_id,
+                name="Slow HTTP DoS / Held-Session Exhaustion",
+                severity=corr_res.severity,
+                description=corr_res.description,
+                matched_value=(
+                    f"distinct_sockets={corr_res.distinct_sockets}, "
+                    f"target={corr_res.target_ip}:{corr_res.target_port}, duration_ms={dur_ms:.1f}"
+                ),
             )
         return None
 
@@ -666,6 +746,51 @@ class RuleEngine:
                 )
         else:
             unavail_rules.add("RULE-ICMP-FLOOD")
+
+        # 8. Check RULE-SLOW-HTTP-DOS requirements
+        req_slow = ("flow_duration_ms", "flow_packets_per_s", "flow_bytes_per_s", "packet_length_mean", "syn_count", "ack_count")
+        missing_slow = [k for k in req_slow if k not in features]
+        if missing_slow or not (endpoints and "src_ip" in endpoints and "dst_ip" in endpoints and "dst_port" in endpoints and "src_port" in endpoints):
+            unavail_rules.add("RULE-SLOW-HTTP-DOS")
+            for k in missing_slow:
+                unavail_features.add(k)
+        elif proto == 6:
+            dur_ms = float(features["flow_duration_ms"])
+            pps = float(features["flow_packets_per_s"])
+            bps = float(features["flow_bytes_per_s"])
+            mean_len = float(features["packet_length_mean"])
+            syn_c = float(features["syn_count"])
+            ack_c = float(features["ack_count"])
+            rst_c = float(features.get("rst_count", 0.0))
+            est_pkts = float(features.get("packet_count", pps * (dur_ms / 1000.0)))
+            if (
+                syn_c >= 1.0
+                and ack_c >= 2.0
+                and rst_c == 0.0
+                and dur_ms >= 4500.0
+                and 0.0 < est_pkts <= 15.0
+                and pps <= 3.0
+                and bps <= 500.0
+                and mean_len <= 350.0
+            ):
+                assert endpoints is not None
+                corr_res = self.slow_http_correlator.record_slow_flow(
+                    source_ip=str(endpoints["src_ip"]).strip(),
+                    dest_ip=str(endpoints["dst_ip"]).strip(),
+                    source_port=int(endpoints["src_port"]),
+                    dest_port=int(endpoints["dst_port"]),
+                    timestamp=float(endpoints.get("timestamp", time.monotonic())),
+                )
+                if corr_res and corr_res.is_slow_http:
+                    matches.append(
+                        RuleMatch(
+                            rule_id=corr_res.rule_id,
+                            name="Slow HTTP DoS / Held-Session Exhaustion",
+                            severity=corr_res.severity,
+                            description=corr_res.description,
+                            matched_value=f"distinct_sockets={corr_res.distinct_sockets}, target={corr_res.target_ip}:{corr_res.target_port}",
+                        )
+                    )
 
         self.last_unavailable_features = sorted(list(unavail_features))
         self.last_unavailable_rules = sorted(list(unavail_rules))

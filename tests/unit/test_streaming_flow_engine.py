@@ -505,3 +505,78 @@ def test_sse_live_stream_endpoint_and_production_ui_no_launch_scenario():
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_frontend_hides_interface_and_wifi_badges_while_backend_keeps_both():
+    """Verify frontend hides Interface dropdown and WIFI/wlo1 row badges while backend still captures both wlo1 and lo."""
+    demo_html = (REPO_ROOT / "dashboard" / "demo.html").read_text(encoding="utf-8")
+    demo_js = (REPO_ROOT / "dashboard" / "demo.js").read_text(encoding="utf-8")
+
+    assert "select-interface" not in demo_html
+    assert "lbl-interface" not in demo_html
+    assert "renderProvenanceBadge" not in demo_js
+    assert "body.interface = 'any'" in demo_js
+
+
+def test_normal_outbound_https_browsing_and_gateway_discovery_produce_zero_false_alarms():
+    """Verify normal outbound HTTPS (GRO packet_length_std) and router discovery probes do not false-alarm in live mode."""
+    # 1. Completed outbound HTTPS browsing flow where XGB spikes due to GRO std but RF < 0.50
+    svc = _ScriptedInferenceService([(0.96, 0.4775)])
+    monitor = LiveLabMonitor(
+        inference_service=svc,
+        streaming_snapshots=True,
+        trusted_gateway_ips=frozenset({"192.168.0.1"}),
+    )
+    t0 = 500.0
+    https_pkts = [
+        _pkt(t0, src_ip="192.168.0.109", dst_ip="142.250.206.14", src_port=49454, dst_port=443, syn=True, length=74),
+        _pkt(t0 + 0.02, src_ip="142.250.206.14", dst_ip="192.168.0.109", src_port=443, dst_port=49454, syn=True, ack=True, length=74),
+        _pkt(t0 + 0.03, src_ip="192.168.0.109", dst_ip="142.250.206.14", src_port=49454, dst_port=443, ack=True, length=66),
+    ]
+    for i in range(9):
+        https_pkts.append(
+            _pkt(t0 + 1.0 + i * 1.5, src_ip="142.250.206.14", dst_ip="192.168.0.109", src_port=443, dst_port=49454, ack=True, length=3800 if i % 2 == 0 else 66)
+        )
+    https_pkts.append(_pkt(t0 + 18.5, src_ip="192.168.0.109", dst_ip="142.250.206.14", src_port=49454, dst_port=443, fin=True, ack=True, length=66))
+
+    alerts = monitor.process_packet_stream(iter(https_pkts), mode="live")
+    assert len(alerts) == 0, f"Unexpected false alarm on normal outbound HTTPS browsing: {alerts}"
+    assert monitor.observations[-1].prediction_label == "BENIGN"
+    assert monitor.observations[-1].hybrid_threat_score == 0.0
+
+    # 2. Gateway router 6-port device discovery is suppressed, while non-gateway peer port scan alerts
+    benign_svc = _ScriptedInferenceService([(0.01, 0.15)])
+    mon_gw = LiveLabMonitor(
+        inference_service=benign_svc,
+        streaming_snapshots=True,
+        trusted_gateway_ips=frozenset({"192.168.0.1"}),
+    )
+    gw_pkts = []
+    for idx, port in enumerate([22, 135, 139, 445, 1883, 8883]):
+        ts = 600.0 + idx * 0.02
+        gw_pkts.append(_pkt(ts, src_ip="192.168.0.1", dst_ip="192.168.0.109", src_port=41000 + idx, dst_port=port, syn=True, length=60))
+        gw_pkts.append(_pkt(ts + 0.001, src_ip="192.168.0.109", dst_ip="192.168.0.1", src_port=port, dst_port=41000 + idx, rst=True, ack=True, length=40))
+
+    gw_alerts = mon_gw.process_packet_stream(iter(gw_pkts), mode="live")
+    assert len(gw_alerts) == 0, f"Gateway router discovery should not alert: {gw_alerts}"
+
+    # Non-gateway peer probing 6 ports MUST still trigger RULE-PORT-SCAN-MULTI-FLOW
+    peer_pkts = []
+    for idx, port in enumerate([22, 135, 139, 445, 1883, 8883]):
+        ts = 700.0 + idx * 0.02
+        peer_pkts.append(_pkt(ts, src_ip="192.168.0.115", dst_ip="192.168.0.109", src_port=42000 + idx, dst_port=port, syn=True, length=60))
+        peer_pkts.append(_pkt(ts + 0.001, src_ip="192.168.0.109", dst_ip="192.168.0.115", src_port=port, dst_port=42000 + idx, rst=True, ack=True, length=40))
+
+    peer_alerts = mon_gw.process_packet_stream(iter(peer_pkts), mode="live")
+    assert any("RULE-PORT-SCAN-MULTI-FLOW" in a.rule_matches for a in peer_alerts)
+
+    # 3. Normal established multi-port web browsing (>4 ACKs, >500B, 0 RST) must not trigger port-scan rule
+    re = RuleEngine()
+    fb = FlowBuilder()
+    for idx, port in enumerate([80, 443, 5228, 3478, 8443]):
+        ts = 800.0 + idx * 0.5
+        for k in range(5):
+            fb.process_packet(_pkt(ts + k * 0.01, src_ip="192.168.0.109", dst_ip=f"142.250.1.{idx+1}", src_port=55000 + idx, dst_port=port, syn=(k == 0), ack=(k > 0), length=200))
+        fb.process_packet(_pkt(ts + 0.06, src_ip="192.168.0.109", dst_ip=f"142.250.1.{idx+1}", src_port=55000 + idx, dst_port=port, fin=True, ack=True, length=60))
+    for fl in fb.flush_all():
+        assert all(m.rule_id != "RULE-PORT-SCAN-MULTI-FLOW" for m in re.evaluate_flow(fl))

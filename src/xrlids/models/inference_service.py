@@ -24,6 +24,7 @@ import pandas as pd
 
 from xrlids.features.definitions import R4_FEATURES, R10_FEATURES
 from xrlids.features.enterprise_79col import ENTERPRISE_78_FEATURES
+from xrlids.features.live_context import LIVE_CTX_V1_FEATURES
 from xrlids.models.xgboost_detector import XGBoostDetector
 from xrlids.preprocessing.pipeline import Preprocessor
 
@@ -39,7 +40,7 @@ class UnifiedInferenceResult:
     prediction: int  # 0 = Benign, 1 = Attack
     prediction_label: str  # "BENIGN" or "ATTACK"
     attack_score: float  # Operational attack probability used for decision
-    rf_score: float  # P_RF(ATTACK)
+    rf_score: float | None = None  # P_RF(ATTACK) (only evaluated when primary_detector != xgboost or XGB fallback)
     lstm_score: float | None = None  # Decommissioned (always None)
     fusion_score: float | None = None  # Decommissioned (always None)
     xgb_score: float | None = None  # P_XGB(ATTACK)
@@ -48,7 +49,7 @@ class UnifiedInferenceResult:
     sequence_required: int = 1
     benchmark: str = "cicids2017"
     feature_contract: str = "R10"
-    rf_model_id: str = "random_forest_cicids2017.joblib"
+    rf_model_id: str | None = None
     lstm_model_id: str | None = None
     xgb_model_id: str | None = None
     latency_ms: float = 0.0
@@ -101,10 +102,15 @@ class UnifiedInferenceService:
         bench = benchmark.lower().strip()
         if bench in ("unified", "combined", "cross_dataset", "cross-dataset"):
             bench = "unified"
+        elif bench in ("live_ctx_v1", "live_ctx", "live-ctx-v1"):
+            bench = "live_ctx_v1"
         if bench in self._rf_models and bench in self._preprocessors:
             return self._rf_models[bench], self._preprocessors[bench]
 
-        if bench == "unified":
+        if bench == "live_ctx_v1":
+            rf_path = self.repo_root / "models" / "live_ctx_v1" / "random_forest_live_ctx_v1.joblib"
+            prep_path = self.repo_root / "models" / "live_ctx_v1" / "preprocessor.joblib"
+        elif bench == "unified":
             rf_path = self.repo_root / "models" / "rf" / "random_forest_unified.joblib"
             prep_path = self.repo_root / "models" / "unified" / "preprocessor.joblib"
             if not prep_path.exists():
@@ -137,10 +143,14 @@ class UnifiedInferenceService:
         bench = benchmark.lower().strip()
         if bench in ("unified", "combined", "cross_dataset", "cross-dataset"):
             bench = "unified"
+        elif bench in ("live_ctx_v1", "live_ctx", "live-ctx-v1"):
+            bench = "live_ctx_v1"
         if bench in self._xgb_models:
             return self._xgb_models[bench]
 
-        if bench == "unified":
+        if bench == "live_ctx_v1":
+            xgb_path = self.repo_root / "models" / "live_ctx_v1" / "xgboost_live_ctx_v1.json"
+        elif bench == "unified":
             xgb_path = self.repo_root / "models" / "xgboost" / "xgboost_unified.json"
         elif bench in ("cicids2017", "cic-ids2017"):
             xgb_path = self.repo_root / "models" / "xgboost" / "xgboost_cicids2017.json"
@@ -191,6 +201,8 @@ class UnifiedInferenceService:
         """Validate feature presence, numerical validity, rejecting NaN/inf."""
         if contract == "R78":
             expected = ENTERPRISE_78_FEATURES
+        elif contract == "LIVE_CTX_V1":
+            expected = LIVE_CTX_V1_FEATURES
         elif contract == "R10":
             expected = R10_FEATURES
         else:
@@ -243,7 +255,9 @@ class UnifiedInferenceService:
         """Perform single-flow tabular inference using XGBoost (champion) or RF (challenger)."""
         t0 = time.perf_counter()
         low_bench = benchmark.lower().strip()
-        if low_bench in ("unified", "combined", "cross_dataset", "cross-dataset"):
+        if low_bench in ("live_ctx_v1", "live_ctx", "live-ctx-v1"):
+            bench_key = "live_ctx_v1"
+        elif low_bench in ("unified", "combined", "cross_dataset", "cross-dataset"):
             bench_key = "unified"
         elif "cic" in low_bench and "cse" not in low_bench:
             bench_key = "cicids2017"
@@ -252,7 +266,9 @@ class UnifiedInferenceService:
         else:
             bench_key = "unswnb15"
         if contract is None:
-            if bench_key in ("cicids2017", "cse2018") and all(f in features for f in ENTERPRISE_78_FEATURES):
+            if bench_key == "live_ctx_v1":
+                contract = "LIVE_CTX_V1"
+            elif bench_key in ("cicids2017", "cse2018") and all(f in features for f in ENTERPRISE_78_FEATURES):
                 contract = "R78"
             else:
                 contract = "R4" if bench_key == "unswnb15" else "R10"
@@ -264,6 +280,12 @@ class UnifiedInferenceService:
             ds_key = "cse_cic_ids2018" if bench_key == "cse2018" else "cicids2017"
             rf_model_id = f"random_forest_{ds_key}_r78.joblib"
             xgb_id_candidate = f"xgboost_{ds_key}_r78.json"
+        elif contract == "LIVE_CTX_V1":
+            expected_cols = list(LIVE_CTX_V1_FEATURES)
+            valid_feats = self.validate_features(features, "LIVE_CTX_V1")
+            rf_detector, preprocessor = self.load_rf("live_ctx_v1")
+            rf_model_id = "random_forest_live_ctx_v1.joblib"
+            xgb_id_candidate = "xgboost_live_ctx_v1.json"
         else:
             expected_cols = list(R4_FEATURES if contract == "R4" else R10_FEATURES)
             valid_feats = self.validate_features(features, contract)
@@ -276,25 +298,7 @@ class UnifiedInferenceService:
         scaled_f32 = scaled_2d.astype(np.float32)
         scaled_arr = scaled_f32[0]
 
-        # 1. Random Forest Inference
-        inner_rf = rf_detector.model if hasattr(rf_detector, "model") else rf_detector
-        rf_score = 0.0
-        if hasattr(inner_rf, "predict_proba"):
-            probs = inner_rf.predict_proba(scaled_2d)
-            if probs.ndim == 2 and probs.shape[1] >= 2:
-                classes = getattr(inner_rf, "classes_", np.array([0, 1]))
-                for idx, c in enumerate(classes):
-                    if c == 1:
-                        rf_score = float(probs[0, idx])
-                        break
-            else:
-                rf_score = float(np.ravel(probs)[0])
-        elif hasattr(rf_detector, "predict_proba"):
-            if scaled_df is None:
-                scaled_df = pd.DataFrame(scaled_2d, columns=expected_cols)
-            rf_score = float(np.ravel(rf_detector.predict_proba(scaled_df))[0])
-
-        # 2. XGBoost Inference (fast booster inplace_predict on numpy float32)
+        # 1. XGBoost Inference (champion model, fast booster inplace_predict on numpy float32)
         xgb_score: float | None = None
         xgb_id: str | None = None
         try:
@@ -309,12 +313,35 @@ class UnifiedInferenceService:
         except Exception as exc:
             logger.debug("XGBoost inference bypassed for %s (%s): %s", bench_key, contract, exc)
 
+        # 2. Random Forest Inference (skipped when XGBoost is primary and available)
+        rf_score: float | None = None
+        if primary_detector.lower() not in ("xgboost", "xgb") or xgb_score is None:
+            inner_rf = rf_detector.model if hasattr(rf_detector, "model") else rf_detector
+            rf_val = 0.0
+            if hasattr(inner_rf, "predict_proba"):
+                probs = inner_rf.predict_proba(scaled_2d)
+                if probs.ndim == 2 and probs.shape[1] >= 2:
+                    classes = getattr(inner_rf, "classes_", np.array([0, 1]))
+                    for idx, c in enumerate(classes):
+                        if c == 1:
+                            rf_val = float(probs[0, idx])
+                            break
+                else:
+                    rf_val = float(np.ravel(probs)[0])
+            elif hasattr(rf_detector, "predict_proba"):
+                if scaled_df is None:
+                    scaled_df = pd.DataFrame(scaled_2d, columns=expected_cols)
+                rf_val = float(np.ravel(rf_detector.predict_proba(scaled_df))[0])
+            rf_score = rf_val
+        else:
+            rf_model_id = None
+
         # Operational decision selection
         if primary_detector.lower() in ("xgboost", "xgb") and xgb_score is not None:
             final_score = xgb_score
             inference_source = "XGBOOST"
         else:
-            final_score = rf_score
+            final_score = rf_score if rf_score is not None else 0.0
             inference_source = "RANDOM_FOREST"
 
         pred_class = 1 if final_score >= threshold else 0
@@ -331,7 +358,7 @@ class UnifiedInferenceService:
             prediction=pred_class,
             prediction_label=pred_label,
             attack_score=round(final_score, 4),
-            rf_score=round(rf_score, 4),
+            rf_score=round(rf_score, 4) if rf_score is not None else None,
             lstm_score=None,
             fusion_score=None,
             xgb_score=round(xgb_score, 4) if xgb_score is not None else None,
@@ -369,8 +396,17 @@ class UnifiedInferenceService:
 
         t0 = time.perf_counter()
         bench_key = benchmark.lower().strip()
-        contract = "R4" if "unsw" in bench_key else "R10"
-        expected = list(R10_FEATURES) if contract == "R10" else list(R4_FEATURES)
+        if bench_key in ("live_ctx_v1", "live_ctx", "live-ctx-v1") or (
+            all(f in features for f in LIVE_CTX_V1_FEATURES)
+            and (self.repo_root / "models" / "live_ctx_v1" / "xgboost_live_ctx_v1.json").exists()
+            and bench_key == "live_ctx_v1"
+        ):
+            bench_key = "live_ctx_v1"
+            contract = "LIVE_CTX_V1"
+            expected = list(LIVE_CTX_V1_FEATURES)
+        else:
+            contract = "R4" if "unsw" in bench_key else "R10"
+            expected = list(R10_FEATURES) if contract == "R10" else list(R4_FEATURES)
         valid_feats = self.validate_features(features, contract)
 
         _, preprocessor = self.load_rf(bench_key)
@@ -405,9 +441,13 @@ class UnifiedInferenceService:
         elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 3)
 
         bench_label = (
-            "UNIFIED CIC-IDS2017 + CSE-CIC-IDS2018"
-            if bench_key in ("unified", "combined", "cross_dataset", "cross-dataset")
-            else bench_key.upper()
+            "LIVE CONTEXT V1 (18-FEATURE WIRE + CROSS-FLOW)"
+            if bench_key == "live_ctx_v1"
+            else (
+                "UNIFIED CIC-IDS2017 + CSE-CIC-IDS2018"
+                if bench_key in ("unified", "combined", "cross_dataset", "cross-dataset")
+                else bench_key.upper()
+            )
         )
         return {
             "explainer_model": f"XGBoost Champion Native TreeSHAP ({bench_label})",

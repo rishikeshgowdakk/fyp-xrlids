@@ -153,10 +153,22 @@ def validate_live_demo_target(target: str, port: int, dashboard_port: int = DASH
     return cleaned
 
 
+def resolve_listen_bind_host(bind_host: str | None = None, port: int = DEFAULT_DEMO_PORT) -> str:
+    """Resolve bind IPv4 for --listen-only mode, defaulting to 0.0.0.0 for dynamic Wi-Fi/LAN reachability."""
+    if port <= 0 or port > 65535:
+        raise ValueError(f"Port must be in 1..65535, got {port}.")
+    if bind_host is None or not str(bind_host).strip():
+        return "0.0.0.0"
+    cleaned = str(bind_host).strip()
+    if cleaned in ("0.0.0.0", "*"):
+        return "0.0.0.0"
+    return validate_live_demo_target(cleaned, port)
+
+
 def _build_zero_install_client_script(defender_ip: str, port: int) -> bytes:
     """Build a self-contained, zero-dependency Python stdlib script for Laptop 2."""
     code = f'''#!/usr/bin/env python3
-import concurrent.futures, datetime, socket, sys, threading, time
+import concurrent.futures, datetime, os, socket, struct, sys, threading, time
 
 TARGET = "{defender_ip}"
 PORT = {port}
@@ -271,14 +283,92 @@ def ddos(n_tcp=45, n_udp=300):
     for s in us: s.close()
     print(f"  Summary: {{tok}} TCP connections + {{uok}} UDP packets transmitted (advisory mode; connectivity remains open).")
 
+def udp_flood(n_udp=260):
+    n_udp = max(100, min(int(n_udp), 350))
+    print(f"\\n[UDP_FLOOD] Sending {{n_udp}} bounded UDP packets across 18 source sockets -> {{TARGET}}:{{PORT}}...")
+    us = [socket.socket(socket.AF_INET, socket.SOCK_DGRAM) for _ in range(18)]
+    payload = b"XRLIDS_UDP_FLOOD_" + (b"U" * 111)
+    uok = 0
+    try:
+        for i in range(n_udp):
+            try:
+                us[i % len(us)].sendto(payload, (TARGET, PORT))
+                uok += 1
+            except OSError:
+                pass
+            if i % 20 == 0:
+                time.sleep(0.005)
+    finally:
+        for s in us: s.close()
+    print(f"  Summary: {{uok}}/{{n_udp}} bounded UDP flood packets transmitted.")
+
+def _checksum(data: bytes) -> int:
+    if len(data) % 2: data += b"\\x00"
+    s = sum(struct.unpack(f"!{{len(data)//2}}H", data))
+    s = (s >> 16) + (s & 0xffff)
+    s += (s >> 16)
+    return (~s) & 0xffff
+
+def syn_flood(n_syn=40):
+    n_syn = max(20, min(int(n_syn), 80))
+    if not (hasattr(os, "geteuid") and os.geteuid() == 0):
+        print(f"\\n[SYN_FLOOD] Raw half-open TCP SYN generation requires root privileges on Laptop 2.")
+        print(f"  Run: sudo python3 test.py syn_flood   (bounded {{n_syn}} half-open SYNs -> {{TARGET}}:{{PORT}})")
+        sys.exit(2)
+    print(f"\\n[SYN_FLOOD] Sending {{n_syn}} bounded raw half-open TCP SYN packets -> {{TARGET}}:{{PORT}}...")
+    raw_sock = socket.socket(socket.AF_INET, socket.SOCK_RAW, socket.IPPROTO_RAW)
+    raw_sock.setsockopt(socket.IPPROTO_IP, socket.IP_HDRINCL, 1)
+    src_b = socket.inet_aton(SRC_IP if SRC_IP != "unknown" else "127.0.0.1")
+    dst_b = socket.inet_aton(TARGET)
+    sent = 0
+    try:
+        for i in range(n_syn):
+            sport = 42000 + (i % 40)
+            tcp_wo_csum = struct.pack("!HHIIBBHHH", sport, PORT, 1000 + i * 64, 0, (5 << 4), 0x02, 8192, 0, 0)
+            pseudo = struct.pack("!4s4sBBH", src_b, dst_b, 0, socket.IPPROTO_TCP, len(tcp_wo_csum))
+            tcp_csum = _checksum(pseudo + tcp_wo_csum)
+            tcp_hdr = struct.pack("!HHIIBBHHH", sport, PORT, 1000 + i * 64, 0, (5 << 4), 0x02, 8192, tcp_csum, 0)
+            ip_hdr = struct.pack("!BBHHHBBH4s4s", (4 << 4) | 5, 0, 20 + len(tcp_hdr), 20000 + i, 0x4000, 64, socket.IPPROTO_TCP, 0, src_b, dst_b)
+            raw_sock.sendto(ip_hdr + tcp_hdr, (TARGET, 0))
+            sent += 1
+            time.sleep(0.01)
+    finally:
+        raw_sock.close()
+    print(f"  Summary: {{sent}}/{{n_syn}} bounded raw half-open SYN packets transmitted.")
+
+def icmp_flood(n_icmp=40):
+    n_icmp = max(20, min(int(n_icmp), 80))
+    if not (hasattr(os, "geteuid") and os.geteuid() == 0):
+        print(f"\\n[ICMP_FLOOD] High-rate ICMP echo flood requires root privileges on Laptop 2.")
+        print(f"  Run: sudo python3 test.py icmp_flood   (bounded {{n_icmp}} ICMP echo packets -> {{TARGET}})")
+        sys.exit(2)
+    print(f"\\n[ICMP_FLOOD] Sending {{n_icmp}} bounded ICMP Echo Request packets (40 pps) -> {{TARGET}}...")
+    sock = socket.socket(socket.AF_INET, socket.SOCK_RAW, socket.IPPROTO_ICMP)
+    payload = b"XRLIDS_ICMP_" + (b"I" * 44)
+    sent = 0
+    try:
+        for seq in range(1, n_icmp + 1):
+            hdr0 = struct.pack("!BBHHH", 8, 0, 0, 0x1234, seq)
+            csum = _checksum(hdr0 + payload)
+            pkt = struct.pack("!BBHHH", 8, 0, csum, 0x1234, seq) + payload
+            sock.sendto(pkt, (TARGET, 0))
+            sent += 1
+            time.sleep(0.02)
+    finally:
+        sock.close()
+    print(f"  Summary: {{sent}}/{{n_icmp}} bounded ICMP Echo Request packets transmitted.")
+
 if MODE == "benign": benign()
 elif MODE in ("scan", "port_scan"): port_scan()
 elif MODE in ("ml", "ml_dos", "ml_http_dos"): ml_dos()
+elif MODE in ("udp", "udp_flood"): udp_flood()
+elif MODE in ("syn", "syn_flood"): syn_flood()
+elif MODE in ("icmp", "icmp_flood"): icmp_flood()
 elif MODE in ("ddos", "ddos_flood", "flood"): ddos()
 elif MODE == "full":
-    benign(); port_scan(); ml_dos()
+    benign(); port_scan(); ml_dos(); udp_flood()
 else:
-    print(f"Unknown mode '{{MODE}}'. Use: benign | scan | ml_dos | ddos | full")
+    print(f"Unknown mode '{{MODE}}'. Use: benign | scan | ml_dos | udp_flood | syn_flood | icmp_flood | ddos | full")
     sys.exit(1)
 print("\\nCompleted at", datetime.datetime.now(datetime.timezone.utc).isoformat())
 '''
@@ -305,10 +395,12 @@ class LocalDemoTargetServer:
             tcp.listen(128)
             tcp.settimeout(0.4)
             self._tcp_sock = tcp
+            bound_port = int(tcp.getsockname()[1])
+            self.port = bound_port
 
             udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
             udp.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-            udp.bind((self.bind_ip, self.port))
+            udp.bind((self.bind_ip, bound_port))
             udp.settimeout(0.4)
             self._udp_sock = udp
         except OSError:
@@ -775,6 +867,11 @@ def main(argv: list[str] | None = None) -> int:
         help="Run ONLY the local port 9999 HTTP/UDP target listener on this defender laptop (for 2-laptop wlo1 testing)",
     )
     parser.add_argument(
+        "--bind-host",
+        default=None,
+        help="Optional bind IPv4 address for --listen-only mode (default: 0.0.0.0 so any active Wi-Fi/LAN IP works)",
+    )
+    parser.add_argument(
         "--evidence-report",
         action="store_true",
         help="Print verified physical EXTERNAL_WIFI Laptop-2 evidence from results/audits/",
@@ -785,31 +882,29 @@ def main(argv: list[str] | None = None) -> int:
     if args.evidence_report:
         return print_physical_evidence_report()
 
-    try:
-        target_ip = validate_live_demo_target(args.target, args.port)
-    except ValueError as exc:
-        print(f"\n[ERROR] {exc}", file=sys.stderr)
-        return 1
-
     local_lan_ip = detect_outbound_lan_ip()
-    is_local_target = target_ip in {"127.0.0.1", local_lan_ip}
 
     if args.listen_only:
-        bind_ip = "0.0.0.0" if target_ip != "127.0.0.1" else "127.0.0.1"
+        try:
+            bind_ip = resolve_listen_bind_host(args.bind_host, port=args.port)
+        except ValueError as exc:
+            print(f"\n[ERROR] {exc}", file=sys.stderr)
+            return 1
         srv = LocalDemoTargetServer(bind_ip=bind_ip, port=args.port)
         if not srv.start():
             print(f"[ERROR] Could not bind listener on {bind_ip}:{args.port} (port already in use).", file=sys.stderr)
             return 1
         host_mdns = f"{socket.gethostname()}.local"
-        current_ip = local_lan_ip
+        listen_port = srv.port
+        current_ip = local_lan_ip if bind_ip == "0.0.0.0" else bind_ip
         print("=" * 78)
         print("  XRL-IDARS Defender Listener Active (Physical 2-Laptop Wi-Fi Validation)")
-        print(f"  Bound Socket                   : 0.0.0.0:{args.port} (TCP HTTP + UDP)")
-        print(f"  Current Laptop-1 Wi-Fi IP      : {current_ip}:{args.port} (Primary Numeric Address)")
-        print(f"  Optional mDNS Candidate        : {host_mdns}:{args.port} (Verify on Laptop 2; use IP if blocked)")
+        print(f"  Bound Socket                   : {bind_ip}:{listen_port} (TCP HTTP + UDP)")
+        print(f"  Current Laptop-1 Wi-Fi IP      : {current_ip}:{listen_port} (Primary Numeric Address)")
+        print(f"  Optional mDNS Candidate        : {host_mdns}:{listen_port} (Verify on Laptop 2; use IP if blocked)")
         print("-" * 78)
         print("  ON PHYSICAL LAPTOP 2 (Run benign, scan, and ml_dos individually):")
-        print(f"    1. Retrieve client : curl -sS http://{current_ip}:{args.port}/test.py -o xrl_test.py")
+        print(f"    1. Retrieve client : curl -sS http://{current_ip}:{listen_port}/test.py -o xrl_test.py")
         print("    2. Benign control  : python3 xrl_test.py benign")
         print("    3. Port scan       : python3 xrl_test.py scan")
         print("    4. XGBoost ML DoS  : python3 xrl_test.py ml_dos")
@@ -819,17 +914,26 @@ def main(argv: list[str] | None = None) -> int:
         try:
             while True:
                 time.sleep(2.0)
-                new_ip = detect_outbound_lan_ip()
-                if new_ip != current_ip:
-                    current_ip = new_ip
-                    print(f"\n[Wi-Fi Changed!] Updated Defender IP -> {current_ip}:{args.port}")
-                    print(f"  Linux/macOS : curl -s http://{current_ip}:{args.port}/test.py | python3 - full")
-                    print(f"  Windows     : curl.exe -s http://{current_ip}:{args.port}/test.py | python - full")
+                if bind_ip == "0.0.0.0":
+                    new_ip = detect_outbound_lan_ip()
+                    if new_ip != current_ip:
+                        current_ip = new_ip
+                        print(f"\n[Wi-Fi Changed!] Updated Defender IP -> {current_ip}:{args.port}")
+                        print(f"  Linux/macOS : curl -s http://{current_ip}:{args.port}/test.py | python3 - full")
+                        print(f"  Windows     : curl.exe -s http://{current_ip}:{args.port}/test.py | python - full")
         except KeyboardInterrupt:
             print("\nStopping listener...")
         finally:
             srv.stop()
         return 0
+
+    try:
+        target_ip = validate_live_demo_target(args.target, args.port)
+    except ValueError as exc:
+        print(f"\n[ERROR] {exc}", file=sys.stderr)
+        return 1
+
+    is_local_target = target_ip in {"127.0.0.1", local_lan_ip}
 
     # Auto-start local target listener when testing against this machine's lo or wlo1 IP
     local_srv: LocalDemoTargetServer | None = None

@@ -144,6 +144,22 @@ BENCHMARK_CONFIGS = {
         "role": "Primary unified production detector trained jointly on CIC-IDS2017 + CSE-CIC-IDS2018.",
         "description": "Single cross-dataset XGBoost Champion + RF Challenger trained on both CIC-IDS2017 and CSE-CIC-IDS2018 clean populations.",
     },
+    "live_ctx_v1": {
+        "id": "live_ctx_v1",
+        "name": "Live Context V1 (18-Feature Wire + Cross-Flow)",
+        "short_name": "LIVE_CTX_V1 XGBoost",
+        "exp_dir": REPO_ROOT / "models" / "live_ctx_v1",
+        "contract": "LIVE_CTX_V1 (18 features)",
+        "test_population": "5,654 held-out lab flows (not proven for general Wi-Fi production)",
+        "accuracy_rf": "N/A",
+        "f1_rf": "N/A",
+        "accuracy_xgb": "99.95% (lab held-out)",
+        "f1_xgb": "0.9996 (lab held-out)",
+        "accuracy_fusion": "99.95% (lab held-out)",
+        "f1_fusion": "0.9996 (lab held-out)",
+        "role": "Explicit opt-in 18-feature model combining R10 metrics with wire/cross-flow context.",
+        "description": "Separate versioned 18-feature live-context XGBoost + RF model; preserves Unified R10 unchanged.",
+    },
     "cicids2017": {
         "id": "cicids2017",
         "name": "CIC-IDS2017 (Flagship Benchmark)",
@@ -517,10 +533,12 @@ class LiveSession:
         self._packet_queue: "queue.Queue[Any] | None" = None
         self._injection_thread: threading.Thread | None = None
         self._device_tracker: DeviceTracker | None = None
+        self._trusted_gateway_ips: frozenset[str] = frozenset()
 
         self.status = "stopped"  # stopped | running | error
         self.mode: str | None = None
         self.detection_engine: str = "hybrid"
+        self.use_live_context: bool = False
         self.streaming_snapshots: bool = False
         self.dataset_category: str | None = None
         self.interface: str | None = None
@@ -560,6 +578,14 @@ class LiveSession:
         self.attack_flows: deque[dict[str, Any]] = deque(maxlen=200)
         self.ml_attack_flows: deque[dict[str, Any]] = deque(maxlen=100)
         self.threat_count: int = 0
+        self.benign_count: int = 0
+        self.incidents: deque[dict[str, Any]] = deque(maxlen=100)
+        self._incident_by_key: dict[tuple[str, str, str], dict[str, Any]] = {}
+        self._next_incident_id: int = 0
+        self._flow_by_conn_id: dict[int, dict[str, Any]] = {}
+        self._threat_conn_ids: set[int] = set()
+        self._benign_conn_ids: set[int] = set()
+        self._alerted_alert_conn_ids: set[int] = set()
         self.alerts: deque[dict[str, Any]] = deque(maxlen=200)
         self.events: deque[dict[str, Any]] = deque(maxlen=200)
         self.recent_packets: deque[dict[str, Any]] = deque(maxlen=200)
@@ -683,6 +709,7 @@ class LiveSession:
         allow_live_fallback: bool = False,
         streaming_snapshots: bool | None = None,
         detection_engine: str = "hybrid",
+        use_live_context: bool | None = None,
     ) -> dict[str, Any]:
         """Start an observational capture session; return the initial snapshot or an error dict."""
         with self._lock:
@@ -723,17 +750,33 @@ class LiveSession:
                 return {"error": f"Unknown mode {mode!r} (expected 'live', 'isolated_lab', 'pcap', 'dataset', or 'sample')."}
 
             self._reset_locked()
-            if benchmark == "unified" and not (REPO_ROOT / "models" / "xgboost" / "xgboost_unified.json").exists():
-                benchmark = "cicids2017"
-            if benchmark in BENCHMARK_CONFIGS:
-                self.benchmark = benchmark
-                if not self._custom_engine:
-                    new_dir = BENCHMARK_CONFIGS[benchmark]["exp_dir"]
+            req_benchmark = (benchmark or "unified").strip()
+            explicit_live_ctx = (req_benchmark == "live_ctx_v1") or (use_live_context is True)
+            if use_live_context is True and req_benchmark == "unified":
+                req_benchmark = "live_ctx_v1"
+            if explicit_live_ctx and not (REPO_ROOT / "models" / "live_ctx_v1" / "xgboost_live_ctx_v1.json").exists():
+                msg = (
+                    "Explicitly selected LIVE_CTX_V1 model artifact is not available at "
+                    "models/live_ctx_v1/xgboost_live_ctx_v1.json."
+                )
+                self.status = "error"
+                self.error = msg
+                return {"error": msg, "status": "error"}
+            if req_benchmark == "unified" and not (REPO_ROOT / "models" / "xgboost" / "xgboost_unified.json").exists():
+                req_benchmark = "cicids2017"
+            if req_benchmark in BENCHMARK_CONFIGS:
+                self.benchmark = req_benchmark
+                if not self._custom_engine and req_benchmark != "live_ctx_v1":
+                    new_dir = BENCHMARK_CONFIGS[req_benchmark]["exp_dir"]
                     if new_dir.exists() and new_dir != self.model_dir:
                         self.model_dir = new_dir
                         self._engine = self._engines_by_dir.get(new_dir)
             else:
-                self.benchmark = getattr(self, "benchmark", "unified")
+                msg = f"Unknown benchmark/model {benchmark!r}."
+                self.status = "error"
+                self.error = msg
+                return {"error": msg, "status": "error"}
+            self.use_live_context = explicit_live_ctx
 
             # Fail before starting a session if the frozen detector is unavailable.
             # The console must never run in a mode that scores flows without a model.
@@ -752,15 +795,20 @@ class LiveSession:
                 # follows router/Wi-Fi/Ethernet switches automatically.
                 self._device_tracker = DeviceTracker.from_system()
                 # Dynamically protect the real local Wi-Fi/LAN gateway & this host in Safety Gate
+                gateway_ips: set[str] = set()
                 try:
                     net_snap = self._device_tracker.snapshot().get("network") or {}
+                    gw_ip = net_snap.get("gateway_ip")
+                    if gw_ip:
+                        gateway_ips.add(str(gw_ip).strip())
                     extra_protected = {
-                        ip for ip in (net_snap.get("gateway_ip"), net_snap.get("local_ip"), self._host_ip) if ip
+                        ip for ip in (gw_ip, net_snap.get("local_ip"), self._host_ip) if ip
                     }
                     if extra_protected:
                         self.safety_gate.critical_hosts = frozenset(self.safety_gate.critical_hosts) | extra_protected
                 except Exception:
                     pass
+                self._trusted_gateway_ips = frozenset(gateway_ips)
             self.status = "running"
             self.mode = mode
             self.detection_engine = (
@@ -812,6 +860,9 @@ class LiveSession:
             return {"error": f"Invalid detection_engine {detection_engine!r}."}
         with self._lock:
             self.detection_engine = detection_engine
+            self.latest_explanation = None
+            if hasattr(self, "rule_engine") and hasattr(self.rule_engine, "reset_correlators"):
+                self.rule_engine.reset_correlators()
             mon = getattr(self, "_monitor", None)
             if mon is not None:
                 mon.detection_engine = detection_engine
@@ -981,46 +1032,26 @@ class LiveSession:
             return {"status": "stopped", "simulation": self.simulation}
 
     def reset_demo(self) -> dict[str, Any]:
-        """Reset demo session counters, buffers, and event timeline."""
+        """Reset demo session counters, buffers, flow IDs, and event timeline."""
         with self._lock:
+            pq = self._packet_queue
+            if pq is not None:
+                sentinels = []
+                while not pq.empty():
+                    try:
+                        item = pq.get_nowait()
+                        if item is _CAPTURE_DONE:
+                            sentinels.append(item)
+                    except queue.Empty:
+                        break
+                for item in sentinels:
+                    pq.put(item)
             if hasattr(self, "firewall_manager"):
                 self.firewall_manager.clear()
                 self.firewall_manager.enforcement_enabled = False
-            self.packets = 0
-            self.total_bytes = 0
-            self.flow_count = 0
-            self.alert_count = 0
-            for k in self.provenance_packets:
-                self.provenance_packets[k] = 0
-            for k in self.provenance_flows:
-                self.provenance_flows[k] = 0
-            self.tp = 0
-            self.fp = 0
-            self.tn = 0
-            self.fn = 0
-            self.rf_evaluations = 0
-            self.fusion_evaluations = 0
-            self.dqn_evaluations = 0
-            self.safety_overrides = 0
-            self.flows.clear()
-            self.attack_flows.clear()
-            self.ml_attack_flows.clear()
-            self.threat_count = 0
-            self.alerts.clear()
-            self.events.clear()
-            self.recent_packets.clear()
-            self._packet_seq = 0
-            self.latest_explanation = None
-            self._explanation_cache.clear()
-            if hasattr(self, "rule_engine") and hasattr(self.rule_engine, "reset_correlators"):
-                self.rule_engine.reset_correlators()
-            self.score_bands = {"benign": 0, "low": 0, "medium": 0, "high": 0}
-            for k in self.latency_samples:
-                self.latency_samples[k].clear()
-            if hasattr(self, "safety_gate"):
-                self.safety_gate.reset()
-            if hasattr(self, "state_builder"):
-                self.state_builder.reset()
+            self._reset_locked()
+            if self.status == "running":
+                self._t0 = time.time()
             self._notify_update()
             return self.demo_snapshot()
 
@@ -1048,25 +1079,44 @@ class LiveSession:
                     "error": "Features unavailable for flow.",
                     "explanation_available": False,
                 }
-            bench = getattr(self, "benchmark", "cicids2017")
+            bench = str(target_flow.get("benchmark") or getattr(self, "benchmark", "unified"))
+            flow_contract = str(target_flow.get("feature_contract") or "")
+            eng_mode = getattr(self, "detection_engine", "hybrid")
+
+        if eng_mode == "rules_only" or target_flow.get("detection_engine") == "rules_only":
+            return {
+                "status": "disabled_in_rules_only",
+                "explanation_available": False,
+                "flow_id": flow_id,
+                "benchmark": bench,
+                "feature_contract": flow_contract or ("LIVE_CTX_V1" if bench == "live_ctx_v1" else ("R4" if "unsw" in bench.lower() else "R10")),
+                "detection_engine": "rules_only" if eng_mode == "rules_only" else str(target_flow.get("detection_engine")),
+                "error": "XGBoost TreeSHAP explanation is disabled in rules_only detection mode.",
+                "rule_matches": target_flow.get("rule_matches", []),
+            }
 
         try:
             explanation: dict[str, Any] | None = None
+            exp_bench = "live_ctx_v1" if (bench == "live_ctx_v1" or flow_contract == "LIVE_CTX_V1") else bench
+            exp_contract = flow_contract or ("LIVE_CTX_V1" if exp_bench == "live_ctx_v1" else ("R4" if "unsw" in exp_bench.lower() else "R10"))
             if self.inference_service is not None:
                 try:
-                    explanation = self.inference_service.explain_xgb_flow(features, benchmark=bench)
+                    explanation = self.inference_service.explain_xgb_flow(features, benchmark=exp_bench)
                 except Exception as xgb_exc:
                     logger.debug("Fast XGBoost TreeSHAP fell back to RF TreeSHAP: %s", xgb_exc)
             if explanation is None:
                 from xrlids.evaluation.csv_evaluator import explain_flow_prediction
 
-                explanation = explain_flow_prediction(features, benchmark=bench)
+                explanation = explain_flow_prediction(features, benchmark=exp_bench)
             result = {
                 "status": "ok",
                 "explanation_available": True,
                 "flow_id": flow_id,
-                "benchmark": bench,
-                "explainer_model": explanation.get("explainer_model", f"TreeSHAP ({bench.upper()})"),
+                "benchmark": exp_bench,
+                "feature_contract": exp_contract,
+                "detection_engine": eng_mode,
+                "model_used": target_flow.get("model_name") or f"xgboost_{exp_bench}.json",
+                "explainer_model": explanation.get("explainer_model", f"TreeSHAP ({exp_bench.upper()})"),
                 "explain_latency_ms": explanation.get("explain_latency_ms"),
                 "attack_score": target_flow.get("attack_score"),
                 "hybrid_threat_score": target_flow.get("hybrid_threat_score"),
@@ -1135,20 +1185,10 @@ class LiveSession:
             recent_flows = all_flows[-40:]
             recent_flows.reverse()
 
-            # Keep both ML (XGBoost/Hybrid) and Rule ATTACK flows permanently visible at the top
-            # of the threat queue so neither benign traffic nor rule bursts hide XGBoost detections.
-            ml_attacks = list(reversed(list(self.ml_attack_flows)))[:35]
-            seen_ids = {f.get("flow_id") for f in ml_attacks}
-            rule_attacks = [
-                f for f in reversed(list(self.attack_flows))
-                if f.get("flow_id") not in seen_ids
-            ][:30]
-            seen_ids.update(f.get("flow_id") for f in rule_attacks)
-            benign_flows = [
-                f for f in reversed(all_flows)
-                if f.get("flow_id") not in seen_ids
-            ][:20]
-            detection_rows = ml_attacks + rule_attacks + benign_flows
+            # Chronological newest-first order in the main live evaluation stream (no attack pinning).
+            # Suspicious/attack rows remain accessible separately in attack_detections for Suspicious Only view.
+            detection_rows = list(reversed(all_flows))[:85]
+            attack_detection_rows = list(reversed(list(self.attack_flows)))[:85]
 
             latest_flow = self.flows[-1] if self.flows else None
             active_rules = self.firewall_manager.get_active_rules()
@@ -1180,7 +1220,12 @@ class LiveSession:
                 mode_display = "STANDBY (LIVE READY)"
             capture_status = "RUNNING" if self.status == "running" else ("ERROR" if self.status == "error" else "STOPPED")
             model_status = "LOADED" if (self.inference_service is not None or self._engine is not None) else "ERROR"
-            bench_id = getattr(self, "benchmark", "cicids2017")
+            bench_id = getattr(self, "benchmark", "unified")
+            session_contract = (
+                "LIVE_CTX_V1"
+                if (bench_id == "live_ctx_v1" or getattr(self, "use_live_context", False))
+                else ("R4" if "unsw" in str(bench_id).lower() else "R10")
+            )
             recent_packets = list(self.recent_packets)[-40:]
             recent_packets.reverse()
 
@@ -1189,12 +1234,77 @@ class LiveSession:
             pps = round(self.packets / elapsed_s, 1) if elapsed_s > 0 else 0.0
             fps = round(self.flow_count / elapsed_s, 1) if elapsed_s > 0 else 0.0
 
+            def _serialize_detection(f: dict[str, Any]) -> dict[str, Any]:
+                row_eng = f.get("detection_engine") or self.detection_engine
+                is_ro = row_eng == "rules_only"
+                return {
+                    "flow_id": f.get("flow_id", 0),
+                    "result": (
+                        "ATTACK"
+                        if (
+                            f.get("prediction_class") == 1
+                            or f.get("rule_triggered")
+                            or f.get("is_alert")
+                            or f.get("prediction_label") == "ATTACK"
+                        )
+                        else "BENIGN"
+                    ),
+                    "detection_engine": row_eng,
+                    "detection_source": (
+                        f.get("detection_source")
+                        if f.get("detection_source") not in ("NONE", None)
+                        else (
+                            "NONE"
+                            if is_ro
+                            else ("XGBOOST" if f.get("xgb_score") is not None else "NONE")
+                        )
+                    ),
+                    "rf_score": None if is_ro else f.get("rf_score"),
+                    "xgb_score": None if is_ro else f.get("xgb_score"),
+                    "lstm_score": f.get("lstm_score"),
+                    "fusion_score": f.get("fusion_score"),
+                    "attack_score": f.get("attack_score", 0.0),
+                    "hybrid_threat_score": f.get("hybrid_threat_score"),
+                    "rule_matches": f.get("rule_matches", []),
+                    "model_used": (
+                        None
+                        if is_ro
+                        else (f.get("model_name") or f"XGBoost_{(f.get('benchmark') or bench_id).upper()}")
+                    ),
+                    "benchmark": f.get("benchmark") or bench_id,
+                    "feature_contract": f.get("feature_contract") or session_contract,
+                    "timestamp": f.get("timestamp", ""),
+                    "src_endpoint": f.get("src_endpoint", ""),
+                    "dst_endpoint": f.get("dst_endpoint", ""),
+                    "source_ip": f.get("source_ip") or str(f.get("src_endpoint", "")).split(":")[0],
+                    "capture_iface": f.get("capture_iface", ""),
+                    "capture_provenance": f.get("capture_provenance", ""),
+                    "dqn_action": f.get("dqn_action") or "ALLOW",
+                    "dqn_q_values": f.get("dqn_q_values"),
+                    "enforced_action": f.get("enforced_action") or "ALLOW",
+                    "safety_override": f.get("safety_override", False),
+                    "override_reason": f.get("override_reason"),
+                    "causal_state": f.get("causal_state"),
+                    "flow_stage": f.get("flow_stage", "COMPLETED"),
+                    "is_partial": f.get("is_partial", False),
+                    "connection_id": f.get("connection_id", 0),
+                    "confirmation_state": f.get("confirmation_state", "BENIGN"),
+                    "incident_id": f.get("incident_id"),
+                }
+
             return {
                 "capture_status": capture_status,
                 "mode": mode_display,
                 "raw_mode": self.mode,
                 "detection_engine": self.detection_engine,
                 "benchmark": bench_id,
+                "feature_contract": session_contract,
+                "use_live_context": bool(getattr(self, "use_live_context", False)),
+                "model_used": (
+                    None
+                    if self.detection_engine == "rules_only"
+                    else ("xgboost_live_ctx_v1.json" if session_contract == "LIVE_CTX_V1" else f"xgboost_{bench_id}.json")
+                ),
                 "interface": self.interface,
                 "pcap_name": Path(self.pcap).name if self.pcap else None,
                 "host_ip": self._host_ip,
@@ -1208,11 +1318,37 @@ class LiveSession:
                 "metrics": {
                     "packets_captured": self.packets,
                     "flows_processed": self.flow_count,
+                    "incident_count": len(self.incidents),
                     "threats_detected": threat_count,
+                    "suspicious_flows": threat_count,
+                    "benign_flows": self.benign_count,
                     "active_alerts": self.alert_count,
                     "rf_inferences": self.rf_evaluations,
                     "fusion_inferences": self.fusion_evaluations,
                 },
+                "incidents": [
+                    {
+                        "incident_id": inc["incident_id"],
+                        "source_ip": inc["source_ip"],
+                        "target_ip": inc["target_ip"],
+                        "detection_type": inc["detection_type"],
+                        "status": inc["status"],
+                        "unique_ports_count": inc["unique_ports_count"],
+                        "ports_preview": list(inc["ports_preview"]),
+                        "linked_flow_count": len(inc["linked_flow_ids"]),
+                        "representative_flow_id": inc["representative_flow_id"],
+                        "confidence": inc["confidence"],
+                        "detection_source": inc["detection_source"],
+                        "explanation": inc["explanation"],
+                        "first_seen": inc["first_seen"],
+                        "last_seen": inc["last_seen"],
+                        "dqn_action": inc.get("dqn_action") or "ALLOW",
+                        "enforced_action": inc.get("enforced_action") or "ALLOW",
+                        "safety_override": bool(inc.get("safety_override", False)),
+                        "override_reason": inc.get("override_reason"),
+                    }
+                    for inc in reversed(list(self.incidents))
+                ],
                 "provenance": {
                     "packets": dict(self.provenance_packets),
                     "flows": dict(self.provenance_flows),
@@ -1235,51 +1371,8 @@ class LiveSession:
                     }
                     for f in recent_flows
                 ],
-                "detections": [
-                    {
-                        "flow_id": f.get("flow_id", 0),
-                        "result": (
-                            "ATTACK"
-                            if (
-                                f.get("prediction_class") == 1
-                                or f.get("rule_triggered")
-                                or f.get("is_alert")
-                                or f.get("prediction_label") == "ATTACK"
-                            )
-                            else "BENIGN"
-                        ),
-                        "detection_source": (
-                            f.get("detection_source")
-                            if f.get("detection_source") not in ("NONE", None)
-                            else ("XGBOOST" if f.get("xgb_score") is not None or f.get("attack_score") is not None else "RULE")
-                        ),
-                        "rf_score": f.get("rf_score"),
-                        "xgb_score": f.get("xgb_score") if f.get("xgb_score") is not None else f.get("attack_score"),
-                        "lstm_score": f.get("lstm_score"),
-                        "fusion_score": f.get("fusion_score"),
-                        "attack_score": f.get("attack_score", 0.0),
-                        "hybrid_threat_score": f.get("hybrid_threat_score"),
-                        "rule_matches": f.get("rule_matches", []),
-                        "model_used": f.get("model_name") or f"XGBoost_{bench_id.upper()}",
-                        "benchmark": bench_id,
-                        "timestamp": f.get("timestamp", ""),
-                        "src_endpoint": f.get("src_endpoint", ""),
-                        "dst_endpoint": f.get("dst_endpoint", ""),
-                        "source_ip": f.get("source_ip") or str(f.get("src_endpoint", "")).split(":")[0],
-                        "capture_iface": f.get("capture_iface", ""),
-                        "capture_provenance": f.get("capture_provenance", ""),
-                        "dqn_action": f.get("dqn_action") or "ALLOW",
-                        "dqn_q_values": f.get("dqn_q_values"),
-                        "enforced_action": f.get("enforced_action") or "ALLOW",
-                        "safety_override": f.get("safety_override", False),
-                        "override_reason": f.get("override_reason"),
-                        "causal_state": f.get("causal_state"),
-                        "flow_stage": f.get("flow_stage", "COMPLETED"),
-                        "is_partial": f.get("is_partial", False),
-                        "confirmation_state": f.get("confirmation_state", "BENIGN"),
-                    }
-                    for f in detection_rows
-                ],
+                "detections": [_serialize_detection(f) for f in detection_rows],
+                "attack_detections": [_serialize_detection(f) for f in attack_detection_rows],
                 "latest_explanation": self.latest_explanation,
                 "response": response_info,
                 "events": list(reversed(list(self.events)))[:50],
@@ -1408,11 +1501,25 @@ class LiveSession:
             live_rec = (self.tp / (self.tp + self.fn)) if (self.tp + self.fn) > 0 else (1.0 if total_eval > 0 and self.tp == 0 else 1.0 if total_eval > 0 else None)
             live_f1 = (2 * live_prec * live_rec / (live_prec + live_rec)) if (live_prec is not None and live_rec is not None and (live_prec + live_rec) > 0) else (0.0 if total_eval > 0 else None)
 
+            bench_id = getattr(self, "benchmark", "unified")
+            session_contract = (
+                "LIVE_CTX_V1"
+                if (bench_id == "live_ctx_v1" or getattr(self, "use_live_context", False))
+                else ("R4" if "unsw" in str(bench_id).lower() else "R10")
+            )
             return {
                 "status": self.status,
                 "mode": self.mode,
                 "is_simulated": (self.mode == "sample"),
-                "benchmark": getattr(self, "benchmark", "cicids2017"),
+                "detection_engine": self.detection_engine,
+                "benchmark": bench_id,
+                "feature_contract": session_contract,
+                "use_live_context": bool(getattr(self, "use_live_context", False)),
+                "model_used": (
+                    None
+                    if self.detection_engine == "rules_only"
+                    else ("xgboost_live_ctx_v1.json" if session_contract == "LIVE_CTX_V1" else f"xgboost_{bench_id}.json")
+                ),
                 "benchmarks": [
                     {
                         "id": k,
@@ -1544,6 +1651,14 @@ class LiveSession:
         self.attack_flows.clear()
         self.ml_attack_flows.clear()
         self.threat_count = 0
+        self.benign_count = 0
+        self.incidents.clear()
+        self._incident_by_key.clear()
+        self._next_incident_id = 0
+        self._flow_by_conn_id.clear()
+        self._threat_conn_ids.clear()
+        self._benign_conn_ids.clear()
+        self._alerted_alert_conn_ids.clear()
         self.alerts.clear()
         self.events.clear()
         self.recent_packets.clear()
@@ -1552,6 +1667,9 @@ class LiveSession:
         self._explanation_cache.clear()
         if hasattr(self, "rule_engine") and hasattr(self.rule_engine, "reset_correlators"):
             self.rule_engine.reset_correlators()
+        mon = getattr(self, "_monitor", None)
+        if mon is not None and hasattr(mon, "reset_state"):
+            mon.reset_state()
         self.simulation = None
         for k in self.latency_samples:
             self.latency_samples[k].clear()
@@ -1600,6 +1718,9 @@ class LiveSession:
                 idle_timeout_s=15.0 if mode == "pcap" else None,
                 streaming_snapshots=self.streaming_snapshots,
                 detection_engine=self.detection_engine,
+                trusted_gateway_ips=self._trusted_gateway_ips,
+                use_live_context=bool(getattr(self, "use_live_context", False)),
+                combine_live_context=(mode == "live"),
             )
             with self._lock:
                 self._monitor = monitor
@@ -1789,13 +1910,20 @@ class LiveSession:
                         valid_features = {k: float(raw_features[k]) for k in expected}
 
                     session_key = f"{src_ep}->{dst_ep}"
-                    rf_score = 0.0
+                    eng_mode = self.detection_engine if self.detection_engine in ("hybrid", "ml_only", "rules_only") else "hybrid"
+                    use_ml = eng_mode in ("hybrid", "ml_only")
+                    use_rules = eng_mode in ("hybrid", "rules_only")
+                    rf_score = None
                     xgb_score = None
                     lstm_score = None
                     fusion_score = None
-                    inf_source = "XGBOOST"
+                    inf_source = "RULE" if not use_ml else "XGBOOST"
+                    obs_contract = "R10" if bench in ("unified", "cicids2017", "cse2018", "cse2018_temporal") else "R4"
+                    obs_model_name: str | None = None
 
-                    if self.inference_service is not None and valid_features is not None:
+                    if not use_ml:
+                        pred, score = 0, 0.0
+                    elif self.inference_service is not None and valid_features is not None:
                         inf_res = self.inference_service.infer(
                             features=valid_features,
                             session_key=session_key,
@@ -1810,18 +1938,23 @@ class LiveSession:
                         lstm_score = float(inf_res.lstm_score) if inf_res.lstm_score is not None else None
                         fusion_score = float(inf_res.fusion_score) if inf_res.fusion_score is not None else None
                         inf_source = "XGBOOST" if "XGB" in inf_res.inference_source else inf_res.inference_source
+                        obs_model_name = getattr(inf_res, "xgb_model_id", None) or f"xgboost_{bench}.json"
                     else:
                         pred, score = engine.predict_features(raw_features)
                         rf_score = score
                         xgb_score = score
+                        obs_model_name = getattr(engine, "model_id", None) or f"rf_{bench}"
 
-                    rule_matches = self.rule_engine.evaluate_features(
-                        raw_features,
-                        endpoints={"src_ip": src_ep.split(":")[0], "dst_ip": dst_ep.split(":")[0]},
-                    )
+                    if use_rules:
+                        rule_matches = self.rule_engine.evaluate_features(
+                            raw_features,
+                            endpoints={"src_ip": src_ep.split(":")[0], "dst_ip": dst_ep.split(":")[0]},
+                        )
+                    else:
+                        rule_matches = []
                     rule_ids = [r.rule_id for r in rule_matches]
                     rule_alert = len(rule_matches) > 0
-                    model_alert = bool(pred == 1 and score >= RESEARCH_THRESHOLD)
+                    model_alert = bool(use_ml and pred == 1 and score >= RESEARCH_THRESHOLD)
                     is_alert = model_alert or rule_alert
                     detection_src = "HYBRID" if (model_alert and rule_alert) else ("RULE" if rule_alert else (inf_source if model_alert else "NONE"))
                     gt = item.get("ground_truth", "UNKNOWN")
@@ -1889,6 +2022,10 @@ class LiveSession:
                         safety_override=override_applied,
                         override_reason=override_reason,
                         causal_state=causal_state_list,
+                        detection_engine=eng_mode,
+                        benchmark=bench,
+                        feature_contract=obs_contract,
+                        model_name=obs_model_name,
                     )
 
                     with self._lock:
@@ -2096,7 +2233,8 @@ class LiveSession:
                 if max_packets and emitted >= max_packets:
                     return
                 if prev_ts is not None:
-                    delay = min(max(pkt.timestamp - prev_ts, 0.0) / speed, 1.0)
+                    max_gap = 0.05 if speed >= 10.0 else (0.2 if speed >= 3.0 else 0.5)
+                    delay = min(max(pkt.timestamp - prev_ts, 0.0) / speed, max_gap)
                     if delay > 0 and self._stop_event.wait(delay):
                         return
                 prev_ts = pkt.timestamp
@@ -2151,7 +2289,6 @@ class LiveSession:
 
     def _on_flow(self, observation: FlowObservation) -> None:
         with self._lock:
-            self.flow_count += 1
             src_ip_only = observation.source_ip or observation.src_endpoint.split(":")[0]
             dst_ip_only = observation.dst_endpoint.split(":")[0]
             cap_if = observation.capture_iface or (
@@ -2168,19 +2305,77 @@ class LiveSession:
             observation.source_ip = src_ip_only
             observation.capture_iface = cap_if
             observation.capture_provenance = flow_prov
-            self.provenance_flows[flow_prov] = self.provenance_flows.get(flow_prov, 0) + 1
             obs_dict = asdict(observation)
-            self.flows.append(obs_dict)
-            if (
+            conn_id = int(getattr(observation, "connection_id", 0) or 0)
+            is_threat = bool(
                 observation.prediction_class == 1
                 or observation.rule_triggered
                 or observation.is_alert
                 or observation.prediction_label == "ATTACK"
-            ):
-                self.threat_count += 1
-                self.attack_flows.append(obs_dict)
-                if observation.prediction_class == 1 or observation.prediction_label == "ATTACK":
-                    self.ml_attack_flows.append(obs_dict)
+            )
+            is_ml_attack = bool(observation.prediction_class == 1 or observation.prediction_label == "ATTACK")
+            existing_obs = self._flow_by_conn_id.get(conn_id) if conn_id > 0 else None
+
+            if existing_obs is None:
+                self.flow_count += 1
+                self.provenance_flows[flow_prov] = self.provenance_flows.get(flow_prov, 0) + 1
+                self.flows.append(obs_dict)
+                target_dict = obs_dict
+                if conn_id > 0:
+                    self._flow_by_conn_id[conn_id] = target_dict
+                if is_threat:
+                    self.threat_count += 1
+                    if conn_id > 0:
+                        self._threat_conn_ids.add(conn_id)
+                    self.attack_flows.append(target_dict)
+                    if is_ml_attack:
+                        self.ml_attack_flows.append(target_dict)
+                else:
+                    self.benign_count += 1
+                    if conn_id > 0:
+                        self._benign_conn_ids.add(conn_id)
+            else:
+                # Reconcile lifecycle update (FAST_PATH/MID_FLOW -> COMPLETED) on the same connection
+                preserved_inc_id = existing_obs.get("incident_id")
+                if conn_id in self._threat_conn_ids and not is_threat:
+                    obs_dict["rule_triggered"] = bool(existing_obs.get("rule_triggered"))
+                    obs_dict["rule_matches"] = list(existing_obs.get("rule_matches") or [])
+                    obs_dict["rule_details"] = list(existing_obs.get("rule_details") or [])
+                    obs_dict["is_alert"] = bool(existing_obs.get("is_alert"))
+                    obs_dict["prediction_class"] = existing_obs.get("prediction_class", 0)
+                    obs_dict["prediction_label"] = existing_obs.get("prediction_label", "BENIGN")
+                    obs_dict["detection_source"] = existing_obs.get("detection_source", "RULE")
+                    obs_dict["hybrid_threat_score"] = max(
+                        float(existing_obs.get("hybrid_threat_score") or 0.0),
+                        float(obs_dict.get("hybrid_threat_score") or 0.0),
+                    )
+                    if existing_obs.get("dqn_action"):
+                        obs_dict["dqn_action"] = existing_obs.get("dqn_action")
+                    if existing_obs.get("enforced_action"):
+                        obs_dict["enforced_action"] = existing_obs.get("enforced_action")
+                        obs_dict["safety_override"] = existing_obs.get("safety_override", False)
+                        obs_dict["override_reason"] = existing_obs.get("override_reason")
+                existing_obs.update(obs_dict)
+                if preserved_inc_id is not None and existing_obs.get("incident_id") is None:
+                    existing_obs["incident_id"] = preserved_inc_id
+                target_dict = existing_obs
+                if is_threat and conn_id not in self._threat_conn_ids:
+                    self._threat_conn_ids.add(conn_id)
+                    self.threat_count += 1
+                    if conn_id in self._benign_conn_ids:
+                        self._benign_conn_ids.discard(conn_id)
+                        self.benign_count = max(0, self.benign_count - 1)
+                    self.attack_flows.append(target_dict)
+                    if is_ml_attack:
+                        self.ml_attack_flows.append(target_dict)
+
+            self._correlate_port_scan_incident_locked(
+                observation=observation,
+                target_dict=target_dict,
+                src_ip=src_ip_only,
+                dst_ip=dst_ip_only,
+                is_threat=is_threat,
+            )
             if observation.fusion_score is not None or observation.detection_source == "RF+LSTM_FUSION":
                 self.fusion_evaluations += 1
             else:
@@ -2224,8 +2419,17 @@ class LiveSession:
                         self.latency_samples[k].append(v)
 
             # Record event in timeline
+            eng_mode = getattr(self, "detection_engine", "hybrid")
             event_type = "FUSION_EVALUATED" if observation.fusion_score is not None else ("ALERT_GENERATED" if observation.is_alert else "FLOW_COMPLETED")
-            eval_src = "XGBOOST" if getattr(observation, "xgb_score", None) is not None or "XGB" in str(observation.detection_source) else ("RF+LSTM_FUSION" if observation.fusion_score is not None else "XGBOOST")
+            eval_src = (
+                "RULE_ENGINE"
+                if eng_mode == "rules_only"
+                else (
+                    "XGBOOST"
+                    if getattr(observation, "xgb_score", None) is not None or "XGB" in str(observation.detection_source)
+                    else ("RF+LSTM_FUSION" if observation.fusion_score is not None else "XGBOOST")
+                )
+            )
             msg = (
                 f"Flow #{observation.flow_id} [{observation.protocol}] {observation.src_endpoint}->{observation.dst_endpoint}: "
                 f"{observation.prediction_label} ({observation.attack_score:.3f}) via {observation.detection_source if observation.detection_source != 'NONE' else eval_src}"
@@ -2260,21 +2464,31 @@ class LiveSession:
                 })
 
             # Auto-compute sub-millisecond Native XGBoost TreeSHAP in real time for threats (and initial flows)
+            # Disabled strictly in rules_only mode so no XGBoost inference or TreeSHAP executes.
             auto_exp: dict[str, Any] | None = None
+            eng_mode = getattr(self, "detection_engine", "hybrid")
             if (
-                self.inference_service is not None
+                eng_mode != "rules_only"
+                and getattr(observation, "detection_engine", eng_mode) != "rules_only"
+                and self.inference_service is not None
                 and observation.features
                 and (observation.is_alert or self.latest_explanation is None)
             ):
                 try:
-                    bench = getattr(self, "benchmark", "cicids2017")
-                    raw_exp = self.inference_service.explain_xgb_flow(observation.features, benchmark=bench)
+                    bench = str(getattr(observation, "benchmark", None) or getattr(self, "benchmark", "unified"))
+                    obs_contract = str(getattr(observation, "feature_contract", "") or "")
+                    exp_bench = "live_ctx_v1" if (bench == "live_ctx_v1" or obs_contract == "LIVE_CTX_V1") else bench
+                    exp_contract = obs_contract or ("LIVE_CTX_V1" if exp_bench == "live_ctx_v1" else ("R4" if "unsw" in exp_bench.lower() else "R10"))
+                    raw_exp = self.inference_service.explain_xgb_flow(observation.features, benchmark=exp_bench)
                     auto_exp = {
                         "status": "ok",
                         "explanation_available": True,
                         "flow_id": observation.flow_id,
-                        "benchmark": bench,
-                        "explainer_model": raw_exp.get("explainer_model", f"TreeSHAP ({bench.upper()})"),
+                        "benchmark": exp_bench,
+                        "feature_contract": exp_contract,
+                        "detection_engine": getattr(observation, "detection_engine", eng_mode),
+                        "model_used": getattr(observation, "model_name", None) or f"xgboost_{exp_bench}.json",
+                        "explainer_model": raw_exp.get("explainer_model", f"TreeSHAP ({exp_bench.upper()})"),
                         "explain_latency_ms": raw_exp.get("explain_latency_ms"),
                         "attack_score": observation.attack_score,
                         "hybrid_threat_score": observation.hybrid_threat_score,
@@ -2309,6 +2523,12 @@ class LiveSession:
                 try:
                     audit_dir = REPO_ROOT / "results" / "audits"
                     audit_dir.mkdir(parents=True, exist_ok=True)
+                    obs_bench = str(getattr(observation, "benchmark", None) or getattr(self, "benchmark", "unified"))
+                    obs_contract = str(
+                        getattr(observation, "feature_contract", None)
+                        or ("LIVE_CTX_V1" if obs_bench == "live_ctx_v1" else ("R4" if "unsw" in obs_bench.lower() else "R10"))
+                    )
+                    is_live_ctx = (obs_contract == "LIVE_CTX_V1")
                     ordered_r10 = (
                         {f: observation.features.get(f) for f in R10_FEATURES}
                         if observation.features
@@ -2326,12 +2546,25 @@ class LiveSession:
                         "protocol": observation.protocol,
                         "packet_count": observation.packet_count,
                         "duration_ms": observation.duration_ms,
+                        "feature_contract": obs_contract,
                         "r10_feature_order": list(R10_FEATURES),
                         "r10_features": ordered_r10,
-                        "benchmark": getattr(self, "benchmark", "unified"),
-                        "xgb_model_artifact": f"models/xgboost/xgboost_{getattr(self, 'benchmark', 'unified')}.json",
+                        "live_ctx_features": dict(observation.features) if is_live_ctx else None,
+                        "benchmark": obs_bench,
+                        "detection_engine": getattr(observation, "detection_engine", eng_mode),
+                        "xgb_model_artifact": (
+                            None
+                            if getattr(observation, "detection_engine", eng_mode) == "rules_only"
+                            else (
+                                "models/live_ctx_v1/xgboost_live_ctx_v1.json"
+                                if is_live_ctx
+                                else f"models/xgboost/xgboost_{obs_bench}.json"
+                            )
+                        ),
                         "xgb_score": observation.xgb_score,
                         "rf_score": observation.rf_score,
+                        "r10_xgb_score": getattr(observation, "r10_xgb_score", None),
+                        "live_ctx_xgb_score": getattr(observation, "live_ctx_xgb_score", None),
                         "rule_matches": list(observation.rule_matches),
                         "detection_source": observation.detection_source,
                         "verdict": observation.prediction_label if not observation.is_alert else "ATTACK",
@@ -2377,8 +2610,149 @@ class LiveSession:
         # Push attacks immediately (0ms); pace benign flow updates cleanly at ~2 Hz
         self._notify_update(throttle_s=0.0 if observation.is_alert else 0.5)
 
+    def _correlate_port_scan_incident_locked(
+        self,
+        *,
+        observation: FlowObservation,
+        target_dict: dict[str, Any],
+        src_ip: str,
+        dst_ip: str,
+        is_threat: bool,
+    ) -> None:
+        """Correlate related port-scan flows for (src_ip, dst_ip) into one live Port Scan incident."""
+        try:
+            dst_port = int(str(observation.dst_endpoint).rsplit(":", 1)[-1])
+        except (ValueError, IndexError):
+            dst_port = 0
+
+        is_port_scan_rule = any(
+            rid in ("RULE-PORT-SCAN-MULTI-FLOW", "RULE-PORT-SCAN")
+            for rid in observation.rule_matches
+        )
+        pair_stats: dict[str, Any] | None = None
+        if hasattr(self.rule_engine, "port_scan_correlator"):
+            pair_stats = self.rule_engine.port_scan_correlator.get_pair_stats(src_ip, dst_ip)
+
+        inc_key = (src_ip, dst_ip, "Port Scan")
+        existing_inc = self._incident_by_key.get(inc_key)
+
+        is_scan_probe_shape = (
+            observation.protocol == "TCP"
+            and pair_stats is not None
+            and pair_stats.get("alert_emitted")
+            and (
+                is_threat
+                or observation.packet_count <= 3
+                or bool(observation.features and observation.features.get("rst_count", 0.0) > 0)
+            )
+        )
+        if not is_port_scan_rule and not (existing_inc is not None and is_scan_probe_shape):
+            return
+
+        conf_val = round(
+            float(
+                observation.hybrid_threat_score
+                if observation.hybrid_threat_score is not None
+                else observation.attack_score
+            ),
+            4,
+        )
+        rule_desc = ""
+        for rd in getattr(observation, "rule_details", ()) or ():
+            if rd.get("rule_id") in ("RULE-PORT-SCAN-MULTI-FLOW", "RULE-PORT-SCAN"):
+                rule_desc = str(rd.get("description") or "")
+                break
+
+        if existing_inc is None:
+            self._next_incident_id += 1
+            ports_set: set[int] = set(pair_stats.get("probed_ports", []) if pair_stats else [])
+            if dst_port > 0:
+                ports_set.add(dst_port)
+            sorted_ports = sorted(ports_set)
+            unique_cnt = max(
+                len(sorted_ports),
+                int(pair_stats["unique_ports_count"]) if pair_stats else 0,
+            )
+            default_expl = (
+                rule_desc
+                or f"Multi-flow TCP port scan detected: {src_ip} probed {unique_cnt} distinct destination ports on {dst_ip}."
+            )
+            inc = {
+                "incident_id": self._next_incident_id,
+                "source_ip": src_ip,
+                "target_ip": dst_ip,
+                "detection_type": "Port Scan",
+                "status": "ACTIVE",
+                "ports_set": ports_set,
+                "unique_ports_count": unique_cnt,
+                "ports_preview": sorted_ports[:20],
+                "linked_flow_ids": [observation.flow_id],
+                "linked_conn_keys": {int(getattr(observation, "connection_id", 0) or 0) or observation.flow_id},
+                "representative_flow_id": observation.flow_id,
+                "confidence": conf_val,
+                "detection_source": observation.detection_source if observation.detection_source != "NONE" else "RULE",
+                "explanation": default_expl,
+                "first_seen": observation.timestamp,
+                "last_seen": observation.timestamp,
+                "dqn_action": observation.dqn_action or "ALLOW",
+                "enforced_action": observation.enforced_action or "ALLOW",
+                "safety_override": bool(observation.safety_override),
+                "override_reason": observation.override_reason,
+            }
+            self.incidents.append(inc)
+            self._incident_by_key[inc_key] = inc
+            target_dict["incident_id"] = inc["incident_id"]
+            self.events.append({
+                "timestamp": observation.timestamp,
+                "type": "INCIDENT_CREATED",
+                "message": f"Incident #{inc['incident_id']} [Port Scan] {src_ip} -> {dst_ip} ({unique_cnt} ports observed)",
+                "source": inc["detection_source"],
+                "flow_id": observation.flow_id,
+            })
+        else:
+            if pair_stats and pair_stats.get("probed_ports"):
+                existing_inc["ports_set"].update(pair_stats["probed_ports"])
+            if dst_port > 0:
+                existing_inc["ports_set"].add(dst_port)
+            sorted_ports = sorted(existing_inc["ports_set"])
+            unique_cnt = max(
+                len(sorted_ports),
+                int(pair_stats["unique_ports_count"]) if pair_stats else 0,
+            )
+            existing_inc["unique_ports_count"] = unique_cnt
+            existing_inc["ports_preview"] = sorted_ports[:20]
+            conn_key = int(getattr(observation, "connection_id", 0) or 0) or observation.flow_id
+            if conn_key not in existing_inc["linked_conn_keys"]:
+                existing_inc["linked_conn_keys"].add(conn_key)
+                existing_inc["linked_flow_ids"].append(observation.flow_id)
+            if is_port_scan_rule or existing_inc["representative_flow_id"] is None:
+                existing_inc["representative_flow_id"] = observation.flow_id
+            existing_inc["confidence"] = max(float(existing_inc["confidence"]), conf_val)
+            existing_inc["last_seen"] = observation.timestamp
+            if observation.detection_source not in ("NONE", None) and is_port_scan_rule:
+                existing_inc["detection_source"] = observation.detection_source
+            if observation.dqn_action:
+                existing_inc["dqn_action"] = observation.dqn_action
+            if observation.enforced_action:
+                existing_inc["enforced_action"] = observation.enforced_action
+                existing_inc["safety_override"] = bool(observation.safety_override)
+                existing_inc["override_reason"] = observation.override_reason
+            win_s = pair_stats.get("window_seconds", 60) if pair_stats else 60
+            existing_inc["explanation"] = (
+                f"Multi-flow vertical port scan detected: source {src_ip} probed {unique_cnt} "
+                f"distinct ports on target {dst_ip} ({len(existing_inc['linked_flow_ids'])} scan probes correlated, {win_s}s span)."
+            )
+            target_dict["incident_id"] = existing_inc["incident_id"]
+
     def _on_alert(self, alert: AlertEvent) -> None:
         with self._lock:
+            conn_id = int(getattr(alert, "connection_id", 0) or 0)
+            if conn_id > 0:
+                if conn_id in self._alerted_alert_conn_ids:
+                    return
+                self._alerted_alert_conn_ids.add(conn_id)
+            elif alert.deduplicated:
+                return
             self.alert_count += 1
             self.alerts.append(asdict(alert))
             self.events.append({
@@ -2772,6 +3146,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 allow_live_fallback=bool(body.get("allow_live_fallback", False)),
                 streaming_snapshots=body.get("streaming_snapshots"),
                 detection_engine=str(body.get("detection_engine", "hybrid")),
+                use_live_context=body.get("use_live_context"),
             )
             self.send_json(result, status=HTTPStatus.BAD_REQUEST if result.get("error") else HTTPStatus.OK)
         elif parsed.path == "/api/demo/engine":

@@ -78,6 +78,7 @@ class Flow:
     fast_path_triggered: bool = False
     closed_reason: str = ""
     capture_iface: str = ""
+    connection_id: int = 0
 
     def snapshot(self, seq: int = 1, fast_path: bool = False) -> Flow:
         """Create a non-destructive read-only mid-flow snapshot preserving R10 semantics."""
@@ -108,6 +109,7 @@ class Flow:
             fast_path_triggered=fast_path,
             closed_reason="FAST_PATH_PACKET" if fast_path else "ACTIVE_SNAPSHOT",
             capture_iface=self.capture_iface,
+            connection_id=self.connection_id,
         )
 
     def add_packet(self, pkt: PacketInfo, is_forward: bool) -> None:
@@ -262,6 +264,7 @@ class FlowBuilder:
         self.max_active_flows: int = 20000
         self.snapshots_emitted: int = 0
         self.fast_path_emitted: int = 0
+        self._next_connection_id: int = 0
 
     def _effective_timeout(self, flow: Flow) -> float:
         if self.half_open_timeout_s is not None:
@@ -297,7 +300,13 @@ class FlowBuilder:
                 oldest_key = next(iter(self.active_flows))
                 del self.active_flows[oldest_key]
                 self._snapshot_state.pop(oldest_key, None)
-            flow = Flow(key=key, start_time=pkt.timestamp, last_time=pkt.timestamp)
+            self._next_connection_id += 1
+            flow = Flow(
+                key=key,
+                start_time=pkt.timestamp,
+                last_time=pkt.timestamp,
+                connection_id=self._next_connection_id,
+            )
             self.active_flows[key] = flow
         else:
             flow = self.active_flows[key]
@@ -414,3 +423,13 @@ class FlowBuilder:
         self._recent_new_flows.clear()
         self._burst_flow_counts.clear()
         return flows
+
+    def reset_state(self) -> None:
+        """Reset all active flows, snapshot trackers, and flow/connection counters."""
+        self.active_flows.clear()
+        self._snapshot_state.clear()
+        self._recent_new_flows.clear()
+        self._burst_flow_counts.clear()
+        self.snapshots_emitted = 0
+        self.fast_path_emitted = 0
+        self._next_connection_id = 0

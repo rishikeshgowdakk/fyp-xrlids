@@ -8,16 +8,18 @@ NEVER mutates system firewall rules, routing tables, or iptables.
 
 from __future__ import annotations
 
+import ipaddress
 import logging
 import socket
 from collections import deque
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any, Callable, Generator
+from typing import Any, Callable, Generator, Iterable, Mapping
 
 from xrlids.demo.flow import Flow, FlowBuilder
 from xrlids.demo.pcap import PacketInfo, parse_packet_bytes
 from xrlids.demo.replay import FlowPredictionEvent, ReplayEngine
+from xrlids.features.live_context import LiveContextExtractor
 from xrlids.rules.engine import RuleEngine
 
 logger = logging.getLogger(__name__)
@@ -64,6 +66,14 @@ class AlertEvent:
     source_ip: str = ""
     capture_iface: str = ""
     capture_provenance: str = ""  # "EXTERNAL_WIFI" | "LOOPBACK" | "SIMULATOR" | "PCAP_REPLAY"
+    detection_engine: str = "hybrid"
+    benchmark: str = "unified"
+    feature_contract: str = "R10"
+    model_name: str | None = None
+    r10_xgb_score: float | None = None
+    live_ctx_xgb_score: float | None = None
+    connection_id: int = 0
+    rule_details: list[dict[str, Any]] = field(default_factory=list)
 
 
 @dataclass
@@ -107,6 +117,14 @@ class FlowObservation:
     source_ip: str = ""
     capture_iface: str = ""
     capture_provenance: str = ""  # "EXTERNAL_WIFI" | "LOOPBACK" | "SIMULATOR" | "PCAP_REPLAY"
+    detection_engine: str = "hybrid"
+    benchmark: str = "unified"
+    feature_contract: str = "R10"
+    model_name: str | None = None
+    r10_xgb_score: float | None = None
+    live_ctx_xgb_score: float | None = None
+    connection_id: int = 0
+    rule_details: list[dict[str, Any]] = field(default_factory=list)
 
 
 def classify_capture_provenance(
@@ -162,6 +180,83 @@ def _is_benign_lan_multicast_noise(flow: Flow) -> bool:
     return False
 
 
+def _is_benign_outbound_web_browsing(
+    flow: Flow,
+    features: Mapping[str, float],
+    *,
+    rf_score: float,
+) -> bool:
+    """Suppress false ML-only alerts on normal outbound HTTPS/HTTP browsing flows.
+
+    Physical Wi-Fi NICs with GRO/LRO coalesce incoming TLS frames into large segments,
+    inflating ``packet_length_std`` (> 900 B) and occasionally causing XGBoost to spike on
+    finished 3-way-handshake web flows even when Challenger RF classifies them as BENIGN
+    and no deterministic rule fired.
+    """
+    if flow.key.protocol != 6:
+        return False
+    src_str = (flow.source_first_ip or "").strip()
+    dst_str = (flow.dest_first_ip or "").strip()
+    try:
+        src_ip = ipaddress.ip_address(src_str)
+        dst_ip = ipaddress.ip_address(dst_str)
+    except ValueError:
+        return False
+
+    src_port = int(flow.source_first_port or 0)
+    dst_port = int(flow.dest_first_port or 0)
+
+    # Normal outbound client -> public web server, OR mid-stream observed public :443 -> client
+    outbound_web = (
+        dst_port in (80, 443, 8080, 8443)
+        and src_port >= 1024
+        and src_ip.is_private
+        and not src_ip.is_loopback
+        and dst_ip.is_global
+        and flow.syn_count >= 1
+    )
+    midstream_tls = (
+        src_port == 443
+        and dst_port >= 1024
+        and src_ip.is_global
+        and dst_ip.is_private
+        and not dst_ip.is_loopback
+        and flow.ack_count >= 8
+    )
+    if not (outbound_web or midstream_tls):
+        return False
+
+    if flow.ack_count < 5 or flow.rst_count > 0:
+        return False
+    if float(features.get("flow_packets_per_s", 0.0)) >= 50.0:
+        return False
+
+    if rf_score < 0.50 or (float(features.get("packet_length_std", 0.0)) > 900.0 and rf_score < 0.65):
+        return True
+    return False
+
+
+def _is_benign_gateway_discovery_probe(
+    flow: Flow,
+    rule_match: Any,
+    trusted_gateway_ips: frozenset[str],
+) -> bool:
+    """Exempt routine low-port-count device-discovery probes from the local router/gateway."""
+    if not trusted_gateway_ips or getattr(rule_match, "rule_id", "") != "RULE-PORT-SCAN-MULTI-FLOW":
+        return False
+    src_ip = (flow.source_first_ip or "").strip()
+    if src_ip not in trusted_gateway_ips:
+        return False
+    matched_val = str(getattr(rule_match, "matched_value", ""))
+    if "unique_ports=" in matched_val:
+        try:
+            count_part = matched_val.split("unique_ports=", 1)[1].split(",", 1)[0].strip()
+            return int(count_part) <= 10
+        except (ValueError, IndexError):
+            return False
+    return False
+
+
 class LiveLabMonitor:
     """Safe observational-only network monitor."""
 
@@ -189,6 +284,9 @@ class LiveLabMonitor:
         partial_alert_threshold: float = 0.75,
         partial_confirm_hits: int = 2,
         detection_engine: str = "hybrid",
+        trusted_gateway_ips: Iterable[str] | None = None,
+        use_live_context: bool = False,
+        combine_live_context: bool = False,
     ) -> None:
         self.engine = engine
         self.inference_service = inference_service
@@ -214,13 +312,21 @@ class LiveLabMonitor:
         self.detection_engine = (
             detection_engine if detection_engine in ("hybrid", "ml_only", "rules_only") else "hybrid"
         )
+        self.use_live_context: bool = bool(use_live_context) or (benchmark == "live_ctx_v1")
+        self.combine_live_context: bool = bool(combine_live_context)
+        self._live_ctx_extractor = LiveContextExtractor()
+        self.trusted_gateway_ips: frozenset[str] = frozenset(
+            str(ip).strip() for ip in (trusted_gateway_ips or ()) if str(ip).strip()
+        )
         self.alerts: list[AlertEvent] = []
         self.observations: deque[FlowObservation] = deque(maxlen=max_observations)
         self._last_alert_time: dict[str, float] = {}
         self._partial_ml_hits: dict[Any, int] = {}
+        self._alerted_conn_ids: dict[int, tuple[str | None, str | None, bool, str | None, list[float] | None, list[float] | None]] = {}
         self._running = False
         self._builder: FlowBuilder | None = None
         self._flow_idx: int = 0
+        self._reset_epoch: int = 0
 
     def process_packet_stream(
         self,
@@ -246,6 +352,7 @@ class LiveLabMonitor:
         self.alerts.clear()
         self._last_alert_time.clear()
         self._partial_ml_hits.clear()
+        self._alerted_conn_ids.clear()
         self._flow_idx = 0
 
         for pkt in packet_generator:
@@ -270,6 +377,15 @@ class LiveLabMonitor:
             self._evaluate_and_alert(fl, self._flow_idx, mode=mode)
         return len(expired)
 
+    def _supports_combined_live_context(self) -> bool:
+        """Return True when Unified R10 and LIVE_CTX_V1 should both run and combine in backend."""
+        if not self.combine_live_context or self.use_live_context or self.benchmark != "unified":
+            return False
+        svc = self.inference_service
+        if svc is None or not hasattr(svc, "load_xgb") or not hasattr(svc, "repo_root"):
+            return False
+        return bool((svc.repo_root / "models" / "live_ctx_v1" / "xgboost_live_ctx_v1.json").exists())
+
     def flush_flows(self, mode: str = "live") -> list[FlowObservation]:
         """Flush any active flows from the builder and evaluate them immediately."""
         if self._builder is not None:
@@ -279,11 +395,36 @@ class LiveLabMonitor:
                 self._evaluate_and_alert(fl, self._flow_idx, mode=mode)
         return list(self.observations)
 
+    def reset_state(self) -> None:
+        """Reset flow numbering, active flow builder state, correlators, and buffers."""
+        self._reset_epoch += 1
+        self._flow_idx = 0
+        if self._builder is not None:
+            self._builder.reset_state()
+        self.observations.clear()
+        self.alerts.clear()
+        self._last_alert_time.clear()
+        self._partial_ml_hits.clear()
+        self._alerted_conn_ids.clear()
+        if hasattr(self, "_live_ctx_extractor") and hasattr(self._live_ctx_extractor, "reset"):
+            self._live_ctx_extractor.reset()
+        if hasattr(self, "rule_engine") and hasattr(self.rule_engine, "reset_correlators"):
+            self.rule_engine.reset_correlators()
+
     def _evaluate_and_alert(self, flow: Flow, flow_idx: int, mode: str = "live") -> None:
         """Run model inference, record the observation, and emit an alert when threshold is crossed."""
+        eval_epoch = self._reset_epoch
         t_pipeline_start = time.perf_counter()
         t0_feat = time.perf_counter()
-        features = flow.to_features()
+        use_combined = self._supports_combined_live_context()
+        if use_combined:
+            r10_features = flow.to_features()
+            ctx_features = self._live_ctx_extractor.extract(flow)
+            features = r10_features
+        else:
+            r10_features = None
+            ctx_features = None
+            features = self._live_ctx_extractor.extract(flow) if self.use_live_context else flow.to_features()
         t_features_ms = (time.perf_counter() - t0_feat) * 1000.0
 
         session_key = f"{flow.source_first_ip}->{flow.dest_first_ip}"
@@ -291,39 +432,147 @@ class LiveLabMonitor:
         xgb_score: float | None = None
         lstm_score: float | None = None
         fusion_score: float | None = None
+        r10_xgb_val: float | None = None
+        live_ctx_xgb_val: float | None = None
         inf_source = "XGBOOST"
 
         eng_mode = self.detection_engine if self.detection_engine in ("hybrid", "ml_only", "rules_only") else "hybrid"
         use_ml = eng_mode in ("hybrid", "ml_only")
         use_rules = eng_mode in ("hybrid", "rules_only")
+        obs_bench = "live_ctx_v1" if self.use_live_context else self.benchmark
+        obs_contract = (
+            "LIVE_CTX_V1"
+            if self.use_live_context
+            else ("R4" if "unsw" in str(self.benchmark).lower() else "R10")
+        )
+        obs_model_name: str | None = None
 
         t0_inf = time.perf_counter()
         if not use_ml:
             pred = 0
             conf = 0.0
-            rf_score = 0.0
-            xgb_score = 0.0
+            rf_score = None
+            xgb_score = None
             inf_source = "RULE"
         elif self.inference_service is not None and hasattr(self.inference_service, "infer"):
-            inf_res = self.inference_service.infer(
-                features=features,
-                session_key=session_key,
-                benchmark=self.benchmark,
-                threshold=self.alert_threshold,
-                primary_detector="xgboost",
-            )
+            if use_combined and r10_features is not None and ctx_features is not None:
+                r10_res = self.inference_service.infer(
+                    features=r10_features,
+                    session_key=session_key,
+                    benchmark=self.benchmark,
+                    threshold=self.alert_threshold,
+                    primary_detector="xgboost",
+                )
+                ctx_res = self.inference_service.infer(
+                    features=ctx_features,
+                    session_key=session_key,
+                    benchmark="live_ctx_v1",
+                    threshold=self.alert_threshold,
+                    primary_detector="xgboost",
+                    contract="LIVE_CTX_V1",
+                )
+                r10_xgb_val = round(
+                    float(r10_res.xgb_score) if r10_res.xgb_score is not None else float(r10_res.attack_score),
+                    4,
+                )
+                live_ctx_xgb_val = round(
+                    float(ctx_res.xgb_score) if ctx_res.xgb_score is not None else float(ctx_res.attack_score),
+                    4,
+                )
+                proto = int(flow.key.protocol)
+                src_port = int(flow.source_first_port or flow.key.port_a)
+                dst_port = int(flow.dest_first_port or flow.key.port_b)
+                src_ip = (flow.source_first_ip or flow.key.endpoint_a or "").strip()
+                dst_ip = (flow.dest_first_ip or flow.key.endpoint_b or "").strip()
+                is_loopback_ipc = src_ip.startswith("127.") and dst_ip.startswith("127.")
+                is_trusted_gw = src_ip in self.trusted_gateway_ips
+                port_scan_thresh = 15.0 if is_trusted_gw else 4.0
+                is_discovery_udp = (
+                    src_port in (53, 5353, 1900)
+                    or dst_port in (53, 5353, 1900)
+                    or dst_ip.startswith(("224.", "239."))
+                    or dst_ip == "255.255.255.255"
+                )
+                same_target_tcp_5s = (
+                    self._live_ctx_extractor.recent_same_target_tcp_connections(
+                        src_ip, dst_ip, dst_port, float(getattr(flow, "last_time", 0.0) or 0.0), window_s=5.0
+                    )
+                    if (proto == 6 and not is_loopback_ipc and dst_port > 0)
+                    else 0
+                )
+                has_ctx_signal = (not is_loopback_ipc) and (
+                    float(ctx_features.get("src_unique_dst_ports_10s", 0.0)) >= port_scan_thresh
+                    or float(ctx_features.get("src_syn_only_flows_5s", 0.0)) >= (10.0 if is_trusted_gw else 4.0)
+                    or (proto == 6 and same_target_tcp_5s >= (20 if is_trusted_gw else 12))
+                    or (
+                        proto == 17
+                        and not is_discovery_udp
+                        and flow.packet_count >= 5
+                        and float(ctx_features.get("src_udp_pkts_5s", 0.0)) >= 20.0
+                    )
+                    or (
+                        proto == 1
+                        and float(ctx_features.get("src_icmp_pkts_5s", 0.0)) >= 8.0
+                        and float(r10_features.get("flow_packets_per_s", 0.0)) >= 10.0
+                    )
+                    or (proto == 6 and float(ctx_features.get("src_slow_tcp_sockets_15s", 0.0)) >= 3.0)
+                    or (
+                        proto == 6
+                        and flow.syn_count >= 2
+                        and flow.ack_count <= flow.syn_count
+                        and float(r10_features.get("flow_packets_per_s", 0.0)) >= 100.0
+                    )
+                    or (
+                        float(ctx_features.get("is_half_open", 0.0)) >= 1.0
+                        and float(ctx_features.get("src_unique_dst_ports_10s", 0.0)) >= (12.0 if is_trusted_gw else 3.0)
+                    )
+                )
+                if has_ctx_signal and (live_ctx_xgb_val >= r10_xgb_val or ctx_res.prediction == 1):
+                    inf_res = ctx_res
+                    features = ctx_features
+                else:
+                    inf_res = r10_res
+                    features = r10_features
+            elif self.use_live_context:
+                inf_res = self.inference_service.infer(
+                    features=features,
+                    session_key=session_key,
+                    benchmark="live_ctx_v1",
+                    threshold=self.alert_threshold,
+                    primary_detector="xgboost",
+                    contract="LIVE_CTX_V1",
+                )
+            else:
+                inf_res = self.inference_service.infer(
+                    features=features,
+                    session_key=session_key,
+                    benchmark=self.benchmark,
+                    threshold=self.alert_threshold,
+                    primary_detector="xgboost",
+                )
             pred = inf_res.prediction
             conf = float(inf_res.attack_score)
-            rf_score = float(inf_res.rf_score)
+            rf_score = float(inf_res.rf_score) if inf_res.rf_score is not None else None
             xgb_score = float(inf_res.xgb_score) if inf_res.xgb_score is not None else conf
+            if r10_xgb_val is None and not (use_combined or self.use_live_context or obs_bench == "live_ctx_v1"):
+                r10_xgb_val = round(xgb_score, 4)
+            if live_ctx_xgb_val is None and (self.use_live_context or getattr(inf_res, "benchmark", "") == "live_ctx_v1"):
+                live_ctx_xgb_val = round(xgb_score, 4)
             lstm_score = float(inf_res.lstm_score) if inf_res.lstm_score is not None else None
             fusion_score = float(inf_res.fusion_score) if inf_res.fusion_score is not None else None
             inf_source = "XGBOOST" if "XGB" in inf_res.inference_source else inf_res.inference_source
+            obs_bench = getattr(inf_res, "benchmark", obs_bench) or obs_bench
+            obs_contract = getattr(inf_res, "feature_contract", obs_contract) or obs_contract
+            obs_model_name = (
+                getattr(inf_res, "xgb_model_id", None)
+                or ("xgboost_live_ctx_v1.json" if obs_bench == "live_ctx_v1" else f"xgboost_{obs_bench}.json")
+            )
         elif self.engine is not None:
             pred, conf = self.engine.predict_features(features)
             rf_score = conf
             xgb_score = conf
             inf_source = "RF"
+            obs_model_name = getattr(self.engine, "model_id", None) or f"rf_{obs_bench}"
         else:
             raise RuntimeError("Neither inference_service nor engine is configured on LiveLabMonitor")
         t_infer_ms = (time.perf_counter() - t0_inf) * 1000.0
@@ -333,7 +582,14 @@ class LiveLabMonitor:
         # Deterministic rule checks (independent of ML model; skipped in ml_only mode)
         t0_rules = time.perf_counter()
         if use_rules:
-            rule_matches = self.rule_engine.evaluate_flow(flow)
+            raw_rule_matches = self.rule_engine.evaluate_flow(flow)
+            if mode == "live" and self.trusted_gateway_ips:
+                rule_matches = [
+                    r for r in raw_rule_matches
+                    if not _is_benign_gateway_discovery_probe(flow, r, self.trusted_gateway_ips)
+                ]
+            else:
+                rule_matches = raw_rule_matches
             rule_ids = [r.rule_id for r in rule_matches]
             rule_alert = len(rule_matches) > 0
         else:
@@ -349,10 +605,16 @@ class LiveLabMonitor:
         snap_seq = int(getattr(flow, "snapshot_seq", 0))
         flow_stage = "FAST_PATH" if fast_path else ("MID_FLOW" if is_partial else "COMPLETED")
 
-        # Suppress false ML alarms on background LAN multicast/broadcast discovery noise in live mode
-        if mode == "live" and not rule_alert and _is_benign_lan_multicast_noise(flow):
+        # Suppress false ML alarms on background LAN multicast/broadcast discovery noise
+        # and normal outbound HTTPS/HTTP web browsing in live mode.
+        suppressed_live_benign = False
+        if mode == "live" and not rule_alert and (
+            _is_benign_lan_multicast_noise(flow)
+            or _is_benign_outbound_web_browsing(flow, features, rf_score=float(rf_score or 0.0))
+        ):
             raw_model_alert = False
             pred = 0
+            suppressed_live_benign = True
 
         if is_partial:
             if rule_alert:
@@ -364,10 +626,10 @@ class LiveLabMonitor:
                 # Mid-flow ML-only anti-false-alarm gate:
                 # Require stricter threshold OR dual-detector agreement AND consecutive hysteresis hits
                 # (except unanimous high-confidence Champion + Challenger consensus).
-                unanimous_high = bool(conf >= 0.92 and rf_score >= 0.65)
+                unanimous_high = bool(conf >= 0.92 and float(rf_score or 0.0) >= 0.65)
                 strong_partial = bool(
                     conf >= self.partial_alert_threshold
-                    or (conf >= self.alert_threshold and rf_score >= self.alert_threshold)
+                    or (conf >= self.alert_threshold and float(rf_score or 0.0) >= self.alert_threshold)
                 )
                 if strong_partial:
                     hits = self._partial_ml_hits.get(flow.key, 0) + 1
@@ -410,7 +672,7 @@ class LiveLabMonitor:
             detection_source = "NONE"
 
         # Hybrid threat score reconciling ML posterior and rule engine severity
-        threat_score = conf
+        threat_score = 0.0 if suppressed_live_benign else conf
         if rule_alert:
             has_high = any(getattr(r, "severity", "") == "HIGH" for r in rule_matches)
             rule_floor = 0.85 if has_high else 0.65
@@ -426,8 +688,19 @@ class LiveLabMonitor:
         dqn_q_list: list[float] | None = None
 
         t0_resp = time.perf_counter()
+        conn_id = int(getattr(flow, "connection_id", 0) or 0)
+        already_alerted_state = self._alerted_conn_ids.get(conn_id) if (conn_id > 0 and is_alert) else None
         should_eval_response = (not is_partial) or is_alert
-        if should_eval_response and self.state_builder is not None and self.policy is not None and self.safety_gate is not None:
+        if already_alerted_state is not None:
+            (
+                dqn_action_str,
+                enforced_action_str,
+                override_applied,
+                override_reason,
+                causal_state_list,
+                dqn_q_list,
+            ) = already_alerted_state
+        elif should_eval_response and self.state_builder is not None and self.policy is not None and self.safety_gate is not None:
             try:
                 import torch
                 from xrlids.response.types import Action
@@ -454,6 +727,15 @@ class LiveLabMonitor:
                     enforced_action=enforced_action,
                     cooldown_remaining=rem_cool,
                 )
+                if conn_id > 0 and is_alert:
+                    self._alerted_conn_ids[conn_id] = (
+                        dqn_action_str,
+                        enforced_action_str,
+                        override_applied,
+                        override_reason,
+                        causal_state_list,
+                        dqn_q_list,
+                    )
             except Exception as exc:
                 logger.debug("Policy/safety gate evaluation bypassed for flow %d: %s", flow_idx, exc)
         elif is_partial and self.policy is not None:
@@ -485,6 +767,17 @@ class LiveLabMonitor:
             dst_ip=flow.dest_first_ip,
             is_simulated=is_simulated,
         )
+
+        rule_detail_list = [
+            {
+                "rule_id": getattr(r, "rule_id", ""),
+                "name": getattr(r, "name", ""),
+                "severity": getattr(r, "severity", ""),
+                "description": getattr(r, "description", ""),
+                "matched_value": getattr(r, "matched_value", ""),
+            }
+            for r in rule_matches
+        ]
 
         observation = FlowObservation(
             timestamp=datetime.now(timezone.utc).isoformat(),
@@ -524,7 +817,17 @@ class LiveLabMonitor:
             source_ip=flow.source_first_ip,
             capture_iface=cap_iface,
             capture_provenance=provenance,
+            detection_engine=eng_mode,
+            benchmark=obs_bench,
+            feature_contract=obs_contract,
+            model_name=obs_model_name,
+            r10_xgb_score=r10_xgb_val,
+            live_ctx_xgb_score=live_ctx_xgb_val,
+            connection_id=conn_id,
+            rule_details=rule_detail_list,
         )
+        if eval_epoch != self._reset_epoch:
+            return
         self.observations.append(observation)
         if self.on_flow_callback is not None:
             self.on_flow_callback(observation)
@@ -540,7 +843,7 @@ class LiveLabMonitor:
 
             alert_key = f"{observation.src_endpoint}->{observation.dst_endpoint}:{proto}"
             now_mono = time.monotonic()
-            is_dedup = False
+            is_dedup = already_alerted_state is not None
             if alert_key in self._last_alert_time:
                 if (now_mono - self._last_alert_time[alert_key]) < self.dedup_window_s:
                     is_dedup = True
@@ -583,6 +886,12 @@ class LiveLabMonitor:
                 source_ip=flow.source_first_ip,
                 capture_iface=cap_iface,
                 capture_provenance=provenance,
+                detection_engine=eng_mode,
+                benchmark=obs_bench,
+                feature_contract=obs_contract,
+                model_name=obs_model_name,
+                connection_id=conn_id,
+                rule_details=rule_detail_list,
             )
             self.alerts.append(alert)
             if self.on_alert_callback is not None:

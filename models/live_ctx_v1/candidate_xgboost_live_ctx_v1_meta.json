@@ -1,0 +1,35 @@
+{
+  "params": {
+    "n_estimators": 200,
+    "max_depth": 6,
+    "learning_rate": 0.08,
+    "subsample": 0.85,
+    "colsample_bytree": 0.85,
+    "random_state": 42,
+    "eval_metric": "logloss",
+    "tree_method": "hist",
+    "n_jobs": 4
+  },
+  "feature_names": [
+    "flow_duration_ms",
+    "flow_packets_per_s",
+    "flow_bytes_per_s",
+    "packet_length_mean",
+    "packet_length_std",
+    "syn_count",
+    "ack_count",
+    "rst_count",
+    "fin_count",
+    "syn_ack_ratio",
+    "protocol",
+    "packet_count",
+    "is_half_open",
+    "src_unique_dst_ports_10s",
+    "src_syn_only_flows_5s",
+    "src_udp_pkts_5s",
+    "src_icmp_pkts_5s",
+    "src_slow_tcp_sockets_15s"
+  ],
+  "n_train_rows": 14828,
+  "model_file": "candidate_xgboost_live_ctx_v1.json"
+}

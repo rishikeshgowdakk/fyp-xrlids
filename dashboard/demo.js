@@ -15,8 +15,7 @@ let userPinnedFlow = false;
 let queueFilter = 'all';
 let feedPaused = false;
 let cachedDetections = [];
-let detectedInterfaces = [];
-let defaultInterface = '';
+let cachedAttackDetections = [];
 let uploadedPcapPath = '';
 let selectedTargetIp = '';
 let lastRenderedAutoExpFlowId = null;
@@ -58,13 +57,13 @@ function toggleSection(bodyId, toggleTextId, closedLabel = '▸ Expand', openLab
 }
 
 function setQueueFilter(mode) {
-  queueFilter = (mode === 'all') ? 'all' : 'attacks';
+  queueFilter = (mode === 'attacks') ? 'attacks' : 'all';
   const btnAtk = document.getElementById('btn-filter-attacks');
   const btnAll = document.getElementById('btn-filter-all');
   if (btnAtk) btnAtk.className = 'btn ' + (queueFilter === 'attacks' ? 'btn-primary' : 'btn-secondary');
   if (btnAll) btnAll.className = 'btn ' + (queueFilter === 'all' ? 'btn-primary' : 'btn-secondary');
   lastDetectionsHtml = '';
-  renderDetectionTable(cachedDetections);
+  renderDetectionTable(cachedDetections, cachedAttackDetections);
 }
 
 function toggleFeedPause() {
@@ -100,6 +99,14 @@ function clearSelectedFlow() {
   if (shapContainer) {
     shapContainer.innerHTML = `<div style="text-align: center; color: var(--text-dim); padding: 18px 8px; font-size: 0.74rem;">Select a flow from the evaluation queue to compute exact local TreeSHAP attributions.</div>`;
   }
+  const metaEl = document.getElementById('shap-explainer-meta');
+  if (metaEl) metaEl.textContent = '';
+  const baseValEl = document.getElementById('shap-base-val');
+  if (baseValEl) baseValEl.textContent = '0.500';
+  const modelBadgeEl = document.getElementById('soc-model-badge');
+  if (modelBadgeEl) {
+    modelBadgeEl.textContent = formatModelIdentity(window._lastDetectionEngine || 'hybrid');
+  }
   const dqnActionEl = document.getElementById('resp-dqn-action');
   if (dqnActionEl) { dqnActionEl.textContent = 'ALLOW'; dqnActionEl.style.color = 'var(--accent)'; }
   const causalEl = document.getElementById('soc-causal-state');
@@ -110,7 +117,7 @@ function clearSelectedFlow() {
   const fwTarget = document.getElementById('fw-target-ip');
   if (fwTarget) fwTarget.textContent = 'Awaiting flow';
   lastDetectionsHtml = '';
-  renderDetectionTable(cachedDetections);
+  renderDetectionTable(cachedDetections, cachedAttackDetections);
 }
 
 function showBanner(message, isError = false) {
@@ -135,25 +142,54 @@ function setSseBadge(connected, label) {
   pill.className = connected ? 'badge badge-benign' : 'badge badge-amber';
 }
 
+function formatModelIdentity(detectionEngine) {
+  const eng = String(detectionEngine || 'hybrid').toLowerCase();
+  if (eng === 'rules_only') {
+    return 'Rules Only — Deterministic Rules';
+  }
+  if (eng === 'ml_only') {
+    return 'ML Only — XGBoost';
+  }
+  return 'Hybrid — XGBoost + Deterministic Rules';
+}
+
+function showShapDisabledRulesOnly() {
+  const metaEl = document.getElementById('shap-explainer-meta');
+  if (metaEl) metaEl.textContent = 'Disabled in Rules Only mode';
+  const baseValEl = document.getElementById('shap-base-val');
+  if (baseValEl) baseValEl.textContent = 'N/A';
+  const container = document.getElementById('shap-bars-container');
+  if (container) {
+    container.innerHTML = `<div style="text-align: center; color: var(--text-muted); padding: 14px 8px; font-size: 0.74rem; font-weight: 600;">TreeSHAP disabled in Rules Only mode (Deterministic Rules Only — No XGBoost model executed).</div>`;
+  }
+}
+
 function onModeChange() {
-  const modeSel = document.getElementById('select-mode');
-  const ifaceSel = document.getElementById('select-interface');
-  const ifaceLbl = document.getElementById('lbl-interface');
-  const mode = modeSel ? modeSel.value : 'live';
-  const showIface = (mode === 'live');
-  if (ifaceSel) ifaceSel.style.display = showIface ? 'inline-block' : 'none';
-  if (ifaceLbl) ifaceLbl.style.display = showIface ? 'inline-block' : 'none';
+  // Backend always captures both Wi-Fi (wlo1) and loopback (lo) in live mode.
 }
 
 async function onEngineChange() {
   const engSel = document.getElementById('select-engine');
   const detection_engine = engSel ? engSel.value : 'hybrid';
+  window._lastDetectionEngine = detection_engine;
+  explanationCache.clear();
+  lastDetectionsHtml = '';
+  if (detection_engine === 'rules_only') {
+    showShapDisabledRulesOnly();
+  }
+  if (selectedFlowId == null) {
+    const modelBadgeEl = document.getElementById('soc-model-badge');
+    if (modelBadgeEl) {
+      modelBadgeEl.textContent = formatModelIdentity(detection_engine);
+    }
+  }
   try {
     await fetch('/api/demo/engine', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ detection_engine })
     });
+    pollDemoStatus();
   } catch (err) {
     console.debug('Engine switch error:', err);
   }
@@ -168,7 +204,7 @@ function updateUnifiedBenchmarkStrip(um) {
   const cicEl = document.getElementById('bench-unified-cic');
   const cseEl = document.getElementById('bench-unified-cse');
   if (combEl && comb && comb.accuracy != null) {
-    combEl.textContent = `${(comb.accuracy * 100).toFixed(2)}% Acc (F1 ${Number(comb.f1 || 0).toFixed(4)})`;
+    combEl.textContent = `${(comb.accuracy * 100).toFixed(2)}% Acc`;
   }
   if (cicEl && cic && cic.accuracy != null) {
     cicEl.textContent = `${(cic.accuracy * 100).toFixed(2)}% Acc`;
@@ -217,22 +253,6 @@ async function loadLiveInterfaces() {
     const res = await fetch('/api/live/interfaces');
     if (!res.ok) return;
     const data = await res.json();
-    detectedInterfaces = data.interfaces || [];
-    defaultInterface = data.default_interface || (detectedInterfaces[0] || '');
-
-    const sel = document.getElementById('select-interface');
-    if (sel) {
-      let opts = '';
-      if (detectedInterfaces.length > 0) {
-        opts += detectedInterfaces.map(iface => {
-          const isDef = iface === defaultInterface;
-          return `<option value="${escapeHtml(iface)}" ${isDef ? 'selected' : ''}>${escapeHtml(iface)}${isDef ? ' (Wi-Fi/LAN)' : ''}</option>`;
-        }).join('');
-      }
-      opts += `<option value="any">any (Wi-Fi + lo)</option>`;
-      opts += `<option value="lo">lo (Loopback only)</option>`;
-      sel.innerHTML = opts;
-    }
 
     const hostPill = document.getElementById('host-ip-pill');
     if (hostPill && data.host_ip) {
@@ -270,7 +290,7 @@ function connectLiveStream() {
     return;
   }
   if (sseSource) {
-    try { sseSource.close(); } catch (_) {}
+    try { sseSource.close(); } catch (_) { }
   }
 
   sseSource = new EventSource('/api/live/stream');
@@ -351,8 +371,7 @@ function renderUI(data) {
 
   const badgeMode = document.getElementById('badge-mode') || document.getElementById('badge-capture-mode');
   if (badgeMode) {
-    const ifaceSuffix = (data.raw_mode === 'live' && data.interface) ? ` (${data.interface})` : '';
-    badgeMode.textContent = (data.mode || 'STANDBY (LIVE READY)') + ifaceSuffix;
+    badgeMode.textContent = data.mode || 'STANDBY (LIVE READY)';
   }
 
   const engineBadge = document.getElementById('badge-engine-mode');
@@ -375,17 +394,34 @@ function renderUI(data) {
     updateUnifiedBenchmarkStrip(data.unified_metrics);
   }
 
+  window._lastDetectionEngine = data.detection_engine || 'hybrid';
+
   const engSel = document.getElementById('select-engine');
   if (engSel && data.detection_engine && document.activeElement !== engSel && engSel.value !== data.detection_engine) {
     engSel.value = data.detection_engine;
   }
 
   const benchPill = document.getElementById('active-benchmark-pill');
-  if (benchPill && data.benchmark) {
-    const b = String(data.benchmark).toLowerCase();
-    benchPill.textContent = b === 'unified'
-      ? 'Unified (CIC-2017 + CSE-2018)'
-      : (b.includes('cse') ? 'CSE-CIC-IDS2018' : 'CIC-IDS2017');
+  if (benchPill) {
+    benchPill.textContent = formatModelIdentity(window._lastDetectionEngine);
+  }
+
+  if (selectedFlowId == null) {
+    const idleBadgeEl = document.getElementById('soc-model-badge');
+    if (idleBadgeEl) {
+      idleBadgeEl.textContent = formatModelIdentity(window._lastDetectionEngine);
+    }
+    const idleScoreEl = document.getElementById('soc-rf-score');
+    if (idleScoreEl && window._lastDetectionEngine === 'rules_only') {
+      idleScoreEl.textContent = 'ML: Disabled';
+      idleScoreEl.style.color = 'var(--text-muted)';
+    } else if (idleScoreEl && idleScoreEl.textContent === 'ML: Disabled' && window._lastDetectionEngine !== 'rules_only') {
+      idleScoreEl.textContent = '--';
+      idleScoreEl.style.color = '';
+    }
+    if (window._lastDetectionEngine === 'rules_only') {
+      showShapDisabledRulesOnly();
+    }
   }
 
   if (data.error) {
@@ -399,7 +435,7 @@ function renderUI(data) {
   if (btnStart) btnStart.disabled = isRunning;
   if (btnStop) btnStop.disabled = !isRunning;
 
-  // 2. Metric Cards & Capture Provenance Breakdown
+  // 2. Metric Cards
   window._lastEnforcementEnabled = Boolean(data.firewall && data.firewall.enforcement_enabled);
   if (data.metrics) {
     const pEl = document.getElementById('cnt-packets');
@@ -411,18 +447,6 @@ function renderUI(data) {
     if (fEl) fEl.textContent = Number(data.metrics.flows_processed || 0).toLocaleString();
     if (tEl) tEl.textContent = Number(data.metrics.threats_detected || 0).toLocaleString();
     if (aEl) aEl.textContent = Number(data.metrics.active_alerts || 0).toLocaleString();
-  }
-  if (data.provenance) {
-    const pp = data.provenance.packets || {};
-    const pf = data.provenance.flows || {};
-    const pSub = document.getElementById('prov-packets-sub');
-    const fSub = document.getElementById('prov-flows-sub');
-    if (pSub) {
-      pSub.textContent = `Ext Wi-Fi: ${Number(pp.EXTERNAL_WIFI || 0).toLocaleString()} · Loopback: ${Number(pp.LOOPBACK || 0).toLocaleString()} · Sim: ${Number(pp.SIMULATOR || 0).toLocaleString()} · PCAP: ${Number(pp.PCAP_REPLAY || 0).toLocaleString()}`;
-    }
-    if (fSub) {
-      fSub.textContent = `Ext Wi-Fi: ${Number(pf.EXTERNAL_WIFI || 0).toLocaleString()} · Loopback: ${Number(pf.LOOPBACK || 0).toLocaleString()} · Sim: ${Number(pf.SIMULATOR || 0).toLocaleString()} · PCAP: ${Number(pf.PCAP_REPLAY || 0).toLocaleString()}`;
-    }
   }
 
   // 3. Live Wire Packets Table (only render DOM when expanded & not paused)
@@ -439,7 +463,7 @@ function renderUI(data) {
 
   // 5. Threat Evaluation Queue (calm, zero-flicker diffed render)
   if (!feedPaused) {
-    renderDetectionTable(data.detections || []);
+    renderDetectionTable(data.detections || [], data.attack_detections || null);
   }
 
   // 6. Auto-pushed Native TreeSHAP cache (zero extra round-trip!)
@@ -531,7 +555,7 @@ function renderPacketsTable(packets) {
       return `
         <tr>
           <td class="mono" style="font-size: 0.7rem; color: var(--text-dim);">${escapeHtml(timeStr)}</td>
-          <td><span class="badge badge-rf">${escapeHtml(pkt.protocol || 'IP')}</span> ${renderProvenanceBadge(pkt.capture_provenance, pkt.capture_iface)}</td>
+          <td><span class="badge badge-rf">${escapeHtml(pkt.protocol || 'IP')}</span></td>
           <td><span class="badge ${flagClass}">${escapeHtml(flags)}</span></td>
           <td class="mono" style="font-size: 0.73rem;">${escapeHtml(pkt.src_endpoint || '')} → ${escapeHtml(pkt.dst_endpoint || '')}</td>
           <td class="mono" style="font-size: 0.72rem;">${Number(pkt.length || 0)} B</td>
@@ -543,24 +567,6 @@ function renderPacketsTable(packets) {
     lastPacketsHtml = html;
     tbody.innerHTML = html;
   }
-}
-
-function renderProvenanceBadge(prov, iface) {
-  const p = String(prov || '').toUpperCase();
-  const ifc = iface ? ` · ${escapeHtml(iface)}` : '';
-  if (p === 'EXTERNAL_WIFI') {
-    return `<span class="badge badge-benign" title="External Wi-Fi / LAN wire traffic">WIFI${ifc}</span>`;
-  }
-  if (p === 'LOOPBACK') {
-    return `<span class="badge badge-amber" title="Localhost / Loopback traffic (not external Laptop 2)">LOOPBACK${ifc || ' · lo'}</span>`;
-  }
-  if (p === 'PCAP_REPLAY') {
-    return `<span class="badge badge-rf" title="Recorded PCAP file replay">PCAP</span>`;
-  }
-  if (p === 'SIMULATOR') {
-    return `<span class="badge badge-none" title="Synthetic / Isolated Lab simulator">SIMULATOR</span>`;
-  }
-  return ifc ? `<span class="badge badge-none">${escapeHtml(iface)}</span>` : '';
 }
 
 function renderStageBadge(stage) {
@@ -601,13 +607,18 @@ function renderTrafficTable(traffic) {
   }
 }
 
-function renderDetectionTable(detections) {
+function renderDetectionTable(detections, attackDetections = null) {
   cachedDetections = detections || [];
+  if (attackDetections !== null) {
+    cachedAttackDetections = attackDetections || [];
+  }
   const tbody = document.getElementById('tbody-detection');
   if (!tbody) return;
 
   const visible = (queueFilter === 'attacks')
-    ? (detections || []).filter(d => d.result === 'ATTACK')
+    ? ((attackDetections !== null || cachedAttackDetections.length > 0)
+      ? cachedAttackDetections
+      : (detections || []).filter(d => d.result === 'ATTACK'))
     : (detections || []);
 
   let html = '';
@@ -653,23 +664,34 @@ function renderDetectionTable(detections) {
       }
       const gateBadge = `<span class="badge ${gateClass}">${escapeHtml(gateStatus)}</span>`;
 
+      const rowEng = d.detection_engine || window._lastDetectionEngine || 'hybrid';
+      const mlDisabled = (rowEng === 'rules_only') || (d.xgb_score == null && d.rf_score == null);
       const hybridScore = d.hybrid_threat_score != null ? Number(d.hybrid_threat_score) : Number(d.attack_score || 0);
-      const xgbPct = (Number(d.xgb_score != null ? d.xgb_score : (d.attack_score || 0)) * 100).toFixed(1);
-      const rfTxt = (d.rf_score != null) ? `RF ${(Number(d.rf_score) * 100).toFixed(1)}%` : '';
-      const subLine = (hybridScore > Number(d.attack_score || 0) + 0.01)
-        ? `<div style="font-size: 0.65rem; color: var(--status-amber);">Hybrid ${(hybridScore * 100).toFixed(0)}% · ${rfTxt}</div>`
-        : (rfTxt ? `<div style="font-size: 0.65rem; color: var(--text-dim);">${rfTxt}</div>` : '');
+      let scoreCellHtml = '';
+      if (mlDisabled) {
+        const ruleSub = (d.rule_matches && d.rule_matches.length > 0)
+          ? `<div style="font-size: 0.65rem; color: var(--status-amber);">Rule ${(hybridScore * 100).toFixed(0)}%</div>`
+          : `<div style="font-size: 0.65rem; color: var(--text-dim);">Deterministic Only</div>`;
+        scoreCellHtml = `<td class="mono"><strong style="color: var(--text-muted);">ML: Disabled</strong>${ruleSub}</td>`;
+      } else {
+        const xgbPct = (Number(d.xgb_score != null ? d.xgb_score : (d.attack_score || 0)) * 100).toFixed(1);
+        const rfTxt = (d.rf_score != null) ? `RF ${(Number(d.rf_score) * 100).toFixed(1)}%` : '';
+        const subLine = (hybridScore > Number(d.attack_score || 0) + 0.01)
+          ? `<div style="font-size: 0.65rem; color: var(--status-amber);">Hybrid ${(hybridScore * 100).toFixed(0)}%${rfTxt ? ' · ' + rfTxt : ''}</div>`
+          : (rfTxt ? `<div style="font-size: 0.65rem; color: var(--text-dim);">${rfTxt}</div>` : '');
+        scoreCellHtml = `<td class="mono"><strong>${xgbPct}%</strong>${subLine}</td>`;
+      }
       const srcIpDisp = d.source_ip || String(d.src_endpoint || '').split(':')[0] || '—';
 
       return `
         <tr class="clickable ${isSelected ? 'selected' : ''}" onclick="selectFlow(${Number(d.flow_id)}, true)">
           <td>
-            <strong>#${Number(d.flow_id)}</strong> ${renderStageBadge(d.flow_stage)} ${renderProvenanceBadge(d.capture_provenance, d.capture_iface)}
+            <strong>#${Number(d.flow_id)}</strong> ${renderStageBadge(d.flow_stage)}
             <div class="mono" style="font-size: 0.67rem; color: var(--text-muted); margin-top: 2px;">Src IP: <strong>${escapeHtml(srcIpDisp)}</strong> · ${escapeHtml(d.src_endpoint || '')} → ${escapeHtml(d.dst_endpoint || '')}</div>
           </td>
           <td>${resBadge}</td>
           <td>${srcBadge}</td>
-          <td class="mono"><strong>${xgbPct}%</strong>${subLine}</td>
+          ${scoreCellHtml}
           <td>${dqnBadge}</td>
           <td>${gateBadge}</td>
           <td style="font-size: 0.7rem; color: var(--text-muted);">${escapeHtml(rulesStr)}</td>
@@ -757,8 +779,7 @@ function updateDecisionCardHeader(targetFlow) {
 
   const endpEl = document.getElementById('card-endpoints-subtitle');
   if (endpEl) {
-    const provStr = targetFlow.capture_provenance ? `${targetFlow.capture_provenance}${targetFlow.capture_iface ? ' / ' + targetFlow.capture_iface : ''} · ` : '';
-    endpEl.textContent = `${provStr}${targetFlow.src_endpoint || '—'} → ${targetFlow.dst_endpoint || '—'} [${targetFlow.flow_stage || 'COMPLETED'}]`;
+    endpEl.textContent = `${targetFlow.src_endpoint || '—'} → ${targetFlow.dst_endpoint || '—'} [${targetFlow.flow_stage || 'COMPLETED'}]`;
   }
 
   if (targetFlow.src_endpoint) {
@@ -775,22 +796,31 @@ function updateDecisionCardHeader(targetFlow) {
       : '<span class="badge badge-benign" style="font-size: 0.74rem; padding: 3px 9px; white-space: nowrap;">🟢 BENIGN FLOW</span>';
   }
 
+  const flowEng = targetFlow.detection_engine || window._lastDetectionEngine || 'hybrid';
+  const mlDisabled = (flowEng === 'rules_only') || (targetFlow.xgb_score == null && targetFlow.rf_score == null);
+
   const rfScoreEl = document.getElementById('soc-rf-score');
   if (rfScoreEl) {
     const hybridPct = (Number(targetFlow.hybrid_threat_score != null ? targetFlow.hybrid_threat_score : (targetFlow.attack_score || 0)) * 100).toFixed(1);
-    const xgbPct = (Number(targetFlow.xgb_score != null ? targetFlow.xgb_score : (targetFlow.attack_score || 0)) * 100).toFixed(1);
-    const rfTxt = targetFlow.rf_score != null ? ` · RF ${(Number(targetFlow.rf_score) * 100).toFixed(1)}%` : '';
-    rfScoreEl.textContent = `${hybridPct}% (XGB ${xgbPct}%${rfTxt})`;
-    rfScoreEl.style.color = Number(hybridPct) >= 50 ? 'var(--status-red)' : 'var(--status-green)';
+    if (mlDisabled) {
+      rfScoreEl.textContent = (targetFlow.result === 'ATTACK' || Number(hybridPct) > 0)
+        ? `${hybridPct}% (Rule Severity · ML: Disabled)`
+        : 'N/A (ML: Disabled)';
+      rfScoreEl.style.color = (targetFlow.result === 'ATTACK') ? 'var(--status-red)' : 'var(--text-muted)';
+    } else {
+      const xgbPct = (Number(targetFlow.xgb_score != null ? targetFlow.xgb_score : (targetFlow.attack_score || 0)) * 100).toFixed(1);
+      const rfTxt = targetFlow.rf_score != null ? ` · RF ${(Number(targetFlow.rf_score) * 100).toFixed(1)}%` : '';
+      rfScoreEl.textContent = `${hybridPct}% (XGB ${xgbPct}%${rfTxt})`;
+      rfScoreEl.style.color = Number(hybridPct) >= 50 ? 'var(--status-red)' : 'var(--status-green)';
+    }
   }
 
   const modelBadgeEl = document.getElementById('soc-model-badge');
   if (modelBadgeEl) {
-    const rawBench = String(targetFlow.benchmark || 'unified').toLowerCase();
-    const benchLabel = rawBench === 'unified'
-      ? 'Unified CIC-2017 + CSE-2018'
-      : (rawBench.includes('cse') ? 'CSE-CIC-IDS2018' : 'CIC-IDS2017');
-    modelBadgeEl.textContent = `Hybrid XGBoost+RF+Rules (${benchLabel})`;
+    modelBadgeEl.textContent = formatModelIdentity(flowEng);
+  }
+  if (mlDisabled) {
+    showShapDisabledRulesOnly();
   }
 
   const ruleMatchesEl = document.getElementById('soc-rule-matches');
@@ -871,7 +901,13 @@ async function selectFlow(flowId, isManual = true) {
     updateDecisionCardHeader(targetFlow);
   }
   lastDetectionsHtml = '';
-  renderDetectionTable(cachedDetections);
+  renderDetectionTable(cachedDetections, cachedAttackDetections);
+
+  const targetEng = (targetFlow && targetFlow.detection_engine) || window._lastDetectionEngine || 'hybrid';
+  if (targetEng === 'rules_only' || (targetFlow && targetFlow.xgb_score == null && targetFlow.rf_score == null)) {
+    showShapDisabledRulesOnly();
+    return;
+  }
 
   if (explanationCache.has(selectedFlowId)) {
     renderShapExplanation(explanationCache.get(selectedFlowId));
@@ -887,6 +923,10 @@ async function selectFlow(flowId, isManual = true) {
     const res = await fetch('/api/demo/explain?flow_id=' + encodeURIComponent(selectedFlowId));
     if (res.ok) {
       const demoData = await res.json();
+      if (demoData.status === 'disabled_in_rules_only') {
+        showShapDisabledRulesOnly();
+        return;
+      }
       if (demoData.status === 'ok') {
         explanationCache.set(selectedFlowId, demoData);
         if (demoData.dqn_q_values) renderDqnQValues(demoData.dqn_q_values);
@@ -896,12 +936,10 @@ async function selectFlow(flowId, isManual = true) {
     }
 
     // Fallback to /api/csv/explain if needed
-    const benchSel = document.getElementById('select-benchmark');
-    const bench = benchSel ? benchSel.value : 'cicids2017';
     const resCsv = await fetch('/api/csv/explain', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ flow_id: selectedFlowId, benchmark: bench })
+      body: JSON.stringify({ flow_id: selectedFlowId, benchmark: 'unified' })
     });
     if (resCsv.ok) {
       const data = await resCsv.json();
@@ -934,7 +972,7 @@ function renderShapExplanation(data) {
   const metaEl = document.getElementById('shap-explainer-meta');
   if (metaEl) {
     const lat = data.explain_latency_ms != null ? `${Number(data.explain_latency_ms).toFixed(2)} ms` : '';
-    const model = data.explainer_model || 'Native TreeSHAP';
+    const model = 'XGBoost Native TreeSHAP';
     metaEl.textContent = lat ? `${model} (${lat})` : model;
   }
 
@@ -982,23 +1020,21 @@ function renderShapExplanation(data) {
 function buildStartPayload() {
   const modeSel = document.getElementById('select-mode');
   const engSel = document.getElementById('select-engine');
-  const benchSel = document.getElementById('select-benchmark');
 
   const selectedMode = modeSel ? modeSel.value : 'live';
   const detection_engine = engSel ? engSel.value : 'hybrid';
-  const benchmark = benchSel ? benchSel.value : 'unified';
   const mode = (selectedMode === 'raw_pcap') ? 'pcap' : selectedMode;
-  const body = { mode, benchmark, detection_engine, streaming_snapshots: (mode === 'live') };
+  const body = { mode, benchmark: 'unified', detection_engine, streaming_snapshots: (mode === 'live') };
   if (selectedMode === 'live') {
-    const ifaceSel = document.getElementById('select-interface');
-    if (ifaceSel && ifaceSel.value) {
-      body.interface = ifaceSel.value;
-    }
+    body.interface = 'any';
   } else if (selectedMode === 'raw_pcap') {
     body.pcap = 'official_raw';
+    body.pace_speed = 15.0;
+  } else if (selectedMode === 'pcap') {
     body.pace_speed = 3.0;
-  } else if (selectedMode === 'pcap' && uploadedPcapPath) {
-    body.pcap = uploadedPcapPath;
+    if (uploadedPcapPath) {
+      body.pcap = uploadedPcapPath;
+    }
   }
   return body;
 }
@@ -1041,6 +1077,7 @@ async function resetSession() {
   showBanner('');
   try {
     clearSelectedFlow();
+    pendingUiData = null;
     lastRenderedAutoExpFlowId = null;
     lastPacketsHtml = '';
     lastTrafficHtml = '';
@@ -1096,7 +1133,6 @@ function renderDemoDevices(data) {
   if (network.ssid) parts.push('SSID: ' + network.ssid);
   if (network.gateway_ip) parts.push('Gateway: ' + network.gateway_ip);
   if (network.local_ip) parts.push('Host: ' + network.local_ip);
-  if (network.signal_dbm != null) parts.push(network.signal_dbm + ' dBm');
   networkEl.textContent = parts.join(' · ') || 'Passive LAN / Wi-Fi Device Discovery';
 
   const devices = data.devices || [];
