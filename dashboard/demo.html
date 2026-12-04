@@ -963,10 +963,16 @@
   <div class="control-bar">
     <div class="control-group">
       <span class="control-label">Source:</span>
-      <select id="select-mode" class="select-control" style="min-width: 295px;" onchange="onModeChange()">
+      <select id="select-mode" class="select-control" style="min-width: 280px;" onchange="onModeChange()">
         <option value="live" selected>Live Network Capture (Real Wire)</option>
         <option value="raw_pcap">Official Raw PCAP (CSE-CIC-IDS2018 AWS)</option>
         <option value="pcap">Combined PCAP Replay (CIC-2017 + CSE-2018)</option>
+      </select>
+    </div>
+    <div class="control-group">
+      <span class="control-label" id="lbl-interface">Interface:</span>
+      <select id="select-interface" class="select-control" style="min-width: 175px;">
+        <option value="any">any (Wi-Fi + lo)</option>
       </select>
     </div>
     <div class="control-group">
@@ -985,11 +991,13 @@
       <div class="metric-title">Packets Sniffed</div>
       <div class="metric-val" id="cnt-packets">0</div>
       <div class="metric-sub">Observed raw wire packets</div>
+      <div class="metric-sub mono" id="prov-packets-sub" style="font-size: 0.65rem; margin-top: 2px; color: var(--accent);">Ext Wi-Fi: 0 · Loopback: 0 · Sim: 0 · PCAP: 0</div>
     </div>
     <div class="metric-card">
       <div class="metric-title">Flows Reassembled</div>
       <div class="metric-val" id="cnt-flows">0</div>
       <div class="metric-sub">Flows Analysed (Bidirectional)</div>
+      <div class="metric-sub mono" id="prov-flows-sub" style="font-size: 0.65rem; margin-top: 2px; color: var(--accent);">Ext Wi-Fi: 0 · Loopback: 0 · Sim: 0 · PCAP: 0</div>
     </div>
     <div class="metric-card">
       <div class="metric-title">Threats Flagged</div>

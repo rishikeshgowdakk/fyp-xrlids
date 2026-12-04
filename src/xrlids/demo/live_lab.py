@@ -61,6 +61,9 @@ class AlertEvent:
     causal_state: list[float] | None = None
     dqn_q_values: list[float] | None = None
     hybrid_threat_score: float | None = None
+    source_ip: str = ""
+    capture_iface: str = ""
+    capture_provenance: str = ""  # "EXTERNAL_WIFI" | "LOOPBACK" | "SIMULATOR" | "PCAP_REPLAY"
 
 
 @dataclass
@@ -101,6 +104,40 @@ class FlowObservation:
     causal_state: list[float] | None = None
     dqn_q_values: list[float] | None = None
     hybrid_threat_score: float | None = None
+    source_ip: str = ""
+    capture_iface: str = ""
+    capture_provenance: str = ""  # "EXTERNAL_WIFI" | "LOOPBACK" | "SIMULATOR" | "PCAP_REPLAY"
+
+
+def classify_capture_provenance(
+    *,
+    mode: str,
+    capture_iface: str = "",
+    src_ip: str = "",
+    dst_ip: str = "",
+    is_simulated: bool = False,
+    local_host_ips: set[str] | None = None,
+) -> str:
+    """Classify packet/flow origin into EXTERNAL_WIFI, LOOPBACK, SIMULATOR, or PCAP_REPLAY."""
+    m = (mode or "").strip().lower()
+    ifc = (capture_iface or "").strip().lower()
+    s_ip = (src_ip or "").strip()
+    d_ip = (dst_ip or "").strip()
+
+    if m == "pcap" or ifc == "pcap":
+        return "PCAP_REPLAY"
+    if is_simulated or m in ("isolated_lab", "sample", "dataset") or ifc == "simulator":
+        return "SIMULATOR"
+    if (
+        ifc in ("lo", "loopback")
+        or s_ip.startswith("127.")
+        or d_ip.startswith("127.")
+        or s_ip == "::1"
+        or d_ip == "::1"
+        or (local_host_ips and s_ip in local_host_ips and d_ip in local_host_ips)
+    ):
+        return "LOOPBACK"
+    return "EXTERNAL_WIFI"
 
 
 def _is_benign_lan_multicast_noise(flow: Flow) -> bool:
@@ -439,7 +476,15 @@ class LiveLabMonitor:
             "total_ms": round(t_total_ms, 3),
         }
 
-        is_simulated = (mode == "sample")
+        is_simulated = mode in ("sample", "isolated_lab", "dataset")
+        cap_iface = getattr(flow, "capture_iface", "") or ""
+        provenance = classify_capture_provenance(
+            mode=mode,
+            capture_iface=cap_iface,
+            src_ip=flow.source_first_ip,
+            dst_ip=flow.dest_first_ip,
+            is_simulated=is_simulated,
+        )
 
         observation = FlowObservation(
             timestamp=datetime.now(timezone.utc).isoformat(),
@@ -476,6 +521,9 @@ class LiveLabMonitor:
             causal_state=causal_state_list,
             dqn_q_values=dqn_q_list,
             hybrid_threat_score=round(threat_score, 4),
+            source_ip=flow.source_first_ip,
+            capture_iface=cap_iface,
+            capture_provenance=provenance,
         )
         self.observations.append(observation)
         if self.on_flow_callback is not None:
@@ -532,6 +580,9 @@ class LiveLabMonitor:
                 causal_state=causal_state_list,
                 dqn_q_values=dqn_q_list,
                 hybrid_threat_score=round(threat_score, 4),
+                source_ip=flow.source_first_ip,
+                capture_iface=cap_iface,
+                capture_provenance=provenance,
             )
             self.alerts.append(alert)
             if self.on_alert_callback is not None:

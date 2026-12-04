@@ -60,7 +60,7 @@ from xrlids.demo.dataset_stream import (  # noqa: E402
     load_dataset_samples,
 )
 from xrlids.demo.flow import FlowBuilder  # noqa: E402
-from xrlids.demo.live_lab import AlertEvent, FlowObservation, LiveLabMonitor  # noqa: E402
+from xrlids.demo.live_lab import AlertEvent, FlowObservation, LiveLabMonitor, classify_capture_provenance  # noqa: E402
 from xrlids.demo.pcap import PacketInfo, PcapReader  # noqa: E402
 from xrlids.demo.replay import ReplayEngine  # noqa: E402
 from xrlids.rules.engine import RuleEngine  # noqa: E402
@@ -534,6 +534,18 @@ class LiveSession:
         self.total_bytes = 0
         self.flow_count = 0
         self.alert_count = 0
+        self.provenance_packets: dict[str, int] = {
+            "EXTERNAL_WIFI": 0,
+            "LOOPBACK": 0,
+            "SIMULATOR": 0,
+            "PCAP_REPLAY": 0,
+        }
+        self.provenance_flows: dict[str, int] = {
+            "EXTERNAL_WIFI": 0,
+            "LOOPBACK": 0,
+            "SIMULATOR": 0,
+            "PCAP_REPLAY": 0,
+        }
         self._t0: float | None = None
         self._t_end: float | None = None
 
@@ -733,6 +745,8 @@ class LiveSession:
                 return {"error": str(exc), "status": "error"}
 
             if mode == "live" and interface:
+                # Refresh active outbound LAN IP dynamically on every live start (handles DHCP/Wi-Fi changes)
+                self._host_ip = _detect_local_ipv4()
                 # Passive device discovery is created only for live capture.
                 # It reads the local neighbour cache/iw link dynamically and
                 # follows router/Wi-Fi/Ethernet switches automatically.
@@ -976,6 +990,10 @@ class LiveSession:
             self.total_bytes = 0
             self.flow_count = 0
             self.alert_count = 0
+            for k in self.provenance_packets:
+                self.provenance_packets[k] = 0
+            for k in self.provenance_flows:
+                self.provenance_flows[k] = 0
             self.tp = 0
             self.fp = 0
             self.tn = 0
@@ -1067,6 +1085,9 @@ class LiveSession:
                 "rule_matches": target_flow.get("rule_matches", []),
                 "src_endpoint": target_flow.get("src_endpoint", ""),
                 "dst_endpoint": target_flow.get("dst_endpoint", ""),
+                "source_ip": target_flow.get("source_ip") or str(target_flow.get("src_endpoint", "")).split(":")[0],
+                "capture_iface": target_flow.get("capture_iface", ""),
+                "capture_provenance": target_flow.get("capture_provenance", ""),
                 "base_value": explanation.get("base_value", 0.5),
                 "top_features": explanation.get("features", []),
                 "attributions": explanation.get("attributions", []),
@@ -1192,12 +1213,19 @@ class LiveSession:
                     "rf_inferences": self.rf_evaluations,
                     "fusion_inferences": self.fusion_evaluations,
                 },
+                "provenance": {
+                    "packets": dict(self.provenance_packets),
+                    "flows": dict(self.provenance_flows),
+                },
                 "recent_packets": recent_packets,
                 "traffic": [
                     {
                         "timestamp": f.get("timestamp", ""),
                         "src_endpoint": f.get("src_endpoint", ""),
                         "dst_endpoint": f.get("dst_endpoint", ""),
+                        "source_ip": f.get("source_ip") or str(f.get("src_endpoint", "")).split(":")[0],
+                        "capture_iface": f.get("capture_iface", ""),
+                        "capture_provenance": f.get("capture_provenance", ""),
                         "protocol": f.get("protocol", ""),
                         "flow_id": f.get("flow_id", 0),
                         "packet_count": f.get("packet_count", 0),
@@ -1237,6 +1265,9 @@ class LiveSession:
                         "timestamp": f.get("timestamp", ""),
                         "src_endpoint": f.get("src_endpoint", ""),
                         "dst_endpoint": f.get("dst_endpoint", ""),
+                        "source_ip": f.get("source_ip") or str(f.get("src_endpoint", "")).split(":")[0],
+                        "capture_iface": f.get("capture_iface", ""),
+                        "capture_provenance": f.get("capture_provenance", ""),
                         "dqn_action": f.get("dqn_action") or "ALLOW",
                         "dqn_q_values": f.get("dqn_q_values"),
                         "enforced_action": f.get("enforced_action") or "ALLOW",
@@ -1489,6 +1520,10 @@ class LiveSession:
         self.total_bytes = 0
         self.flow_count = 0
         self.alert_count = 0
+        for k in self.provenance_packets:
+            self.provenance_packets[k] = 0
+        for k in self.provenance_flows:
+            self.provenance_flows[k] = 0
         self.tp = 0
         self.fp = 0
         self.tn = 0
@@ -1946,15 +1981,31 @@ class LiveSession:
 
     def _count_packets(self, packet_iter: Generator[PacketInfo, None, None]) -> Generator[PacketInfo, None, None]:
         proto_names = {6: "TCP", 17: "UDP", 1: "ICMP"}
+        last_ip_refresh = time.monotonic()
         local_addrs = {"127.0.0.1", "::1", self._host_ip}
         try:
             for pkt in packet_iter:
                 if self._stop_event.is_set():
                     break
+                if (time.monotonic() - last_ip_refresh) >= 5.0:
+                    last_ip_refresh = time.monotonic()
+                    self._host_ip = _detect_local_ipv4()
+                    local_addrs = {"127.0.0.1", "::1", self._host_ip}
                 src = getattr(pkt, "src_ip", getattr(pkt, "source_ip", ""))
                 dst = getattr(pkt, "dst_ip", getattr(pkt, "dest_ip", ""))
                 src_port = int(getattr(pkt, "src_port", 0) or 0)
                 dst_port = int(getattr(pkt, "dst_port", 0) or 0)
+                cap_iface = getattr(pkt, "capture_iface", "") or (
+                    self.interface if (self.mode == "live" and self.interface and self.interface != "any") else ""
+                )
+                pkt_prov = classify_capture_provenance(
+                    mode=self.mode or "live",
+                    capture_iface=cap_iface,
+                    src_ip=src,
+                    dst_ip=dst,
+                    is_simulated=(self.mode in ("sample", "isolated_lab", "dataset")),
+                    local_host_ips=local_addrs,
+                )
 
                 # In live mode, filter out local browser<->dashboard self-polling on server port
                 # while still capturing external hosts connecting to this machine on any port.
@@ -1989,6 +2040,7 @@ class LiveSession:
                 with self._lock:
                     self.packets += 1
                     self.total_bytes += pkt.packet_length
+                    self.provenance_packets[pkt_prov] = self.provenance_packets.get(pkt_prov, 0) + 1
                     self._packet_seq += 1
                     ts_iso = (
                         datetime.fromtimestamp(pkt.timestamp, tz=timezone.utc).isoformat()
@@ -2005,6 +2057,8 @@ class LiveSession:
                         "protocol": proto_str,
                         "flags": ",".join(flags) if flags else ("-" if proto_num != 6 else "NONE"),
                         "length": int(pkt.packet_length),
+                        "capture_iface": cap_iface,
+                        "capture_provenance": pkt_prov,
                     })
                 self._notify_update(throttle_s=0.5)
                 yield pkt
@@ -2098,6 +2152,23 @@ class LiveSession:
     def _on_flow(self, observation: FlowObservation) -> None:
         with self._lock:
             self.flow_count += 1
+            src_ip_only = observation.source_ip or observation.src_endpoint.split(":")[0]
+            dst_ip_only = observation.dst_endpoint.split(":")[0]
+            cap_if = observation.capture_iface or (
+                self.interface if (self.mode == "live" and self.interface and self.interface != "any") else ""
+            )
+            flow_prov = classify_capture_provenance(
+                mode=self.mode or observation.mode,
+                capture_iface=cap_if,
+                src_ip=src_ip_only,
+                dst_ip=dst_ip_only,
+                is_simulated=(observation.is_simulated or self.mode in ("sample", "isolated_lab", "dataset")),
+                local_host_ips={"127.0.0.1", "::1", self._host_ip},
+            )
+            observation.source_ip = src_ip_only
+            observation.capture_iface = cap_if
+            observation.capture_provenance = flow_prov
+            self.provenance_flows[flow_prov] = self.provenance_flows.get(flow_prov, 0) + 1
             obs_dict = asdict(observation)
             self.flows.append(obs_dict)
             if (
@@ -2233,12 +2304,62 @@ class LiveSession:
                 except Exception as exc:
                     logger.debug("Auto Native TreeSHAP skipped on flow #%d: %s", observation.flow_id, exc)
 
-            if observation.enforced_action == "ISOLATE":
+            # Append 9-stage audit provenance record for live captures (advisory-only; zero firewall mutations)
+            if self.mode == "live":
+                try:
+                    audit_dir = REPO_ROOT / "results" / "audits"
+                    audit_dir.mkdir(parents=True, exist_ok=True)
+                    ordered_r10 = (
+                        {f: observation.features.get(f) for f in R10_FEATURES}
+                        if observation.features
+                        else None
+                    )
+                    audit_entry = {
+                        "timestamp": observation.timestamp,
+                        "flow_id": observation.flow_id,
+                        "flow_stage": observation.flow_stage,
+                        "capture_provenance": observation.capture_provenance,
+                        "capture_iface": observation.capture_iface,
+                        "source_ip": observation.source_ip,
+                        "src_endpoint": observation.src_endpoint,
+                        "dst_endpoint": observation.dst_endpoint,
+                        "protocol": observation.protocol,
+                        "packet_count": observation.packet_count,
+                        "duration_ms": observation.duration_ms,
+                        "r10_feature_order": list(R10_FEATURES),
+                        "r10_features": ordered_r10,
+                        "benchmark": getattr(self, "benchmark", "unified"),
+                        "xgb_model_artifact": f"models/xgboost/xgboost_{getattr(self, 'benchmark', 'unified')}.json",
+                        "xgb_score": observation.xgb_score,
+                        "rf_score": observation.rf_score,
+                        "rule_matches": list(observation.rule_matches),
+                        "detection_source": observation.detection_source,
+                        "verdict": observation.prediction_label if not observation.is_alert else "ATTACK",
+                        "treeshap": {
+                            "explainer_model": auto_exp.get("explainer_model"),
+                            "base_value": auto_exp.get("base_value"),
+                            "top_features": auto_exp.get("top_features", [])[:5],
+                        } if auto_exp else None,
+                        "causal_state_6d": observation.causal_state,
+                        "dqn_checkpoint": "models/dqn/dqn_4action_best.pt",
+                        "dqn_q_values": observation.dqn_q_values,
+                        "dqn_action": observation.dqn_action,
+                        "safety_gate_decision": observation.enforced_action,
+                        "safety_override": observation.safety_override,
+                        "override_reason": observation.override_reason,
+                        "execution_mode": "ADVISORY_ONLY",
+                        "kernel_mutations": 0,
+                    }
+                    with open(audit_dir / "live_physical_validation.jsonl", "a", encoding="utf-8") as af:
+                        af.write(json.dumps(audit_entry) + "\n")
+                except Exception as audit_exc:
+                    logger.debug("Live validation JSONL write skipped: %s", audit_exc)
+
+            if observation.enforced_action == "ISOLATE" and self.mode == "isolated_lab":
                 src_ip = observation.src_endpoint.split(":")[0]
                 is_safe, _ = self.firewall_manager.validate_target_safety(src_ip)
                 if is_safe and not self.firewall_manager.is_source_blocked(src_ip):
-                    if self.mode == "isolated_lab":
-                        self.firewall_manager.enforcement_enabled = True
+                    self.firewall_manager.enforcement_enabled = True
                     rule = self.firewall_manager.install_rule(
                         source_ip=src_ip,
                         action=Action.ISOLATE,
@@ -2976,7 +3097,7 @@ def main(argv: list[str] | None = None) -> int:
         help="Initial model benchmark (default: unified CIC-IDS2017 + CSE-CIC-IDS2018)",
     )
     parser.add_argument("--live", action="store_true", help="Auto-start live interface capture (requires root / CAP_NET_RAW or Windows Admin)")
-    parser.add_argument("--iface", default=None, help="Interface for --live (default: first non-loopback)")
+    parser.add_argument("--iface", default=None, help="Interface for --live (default: 'any' on Linux to capture both Wi-Fi/wlo1 and lo)")
     parser.add_argument("--bpf", default=None, help='Optional capture filter, e.g. "tcp port 443"')
     parser.add_argument("--sample", action="store_true", help="Auto-start the paced Sample stream (no root required)")
     parser.add_argument("--stream", action="store_true", help="Auto-start the dataset demonstration stream")
@@ -2984,7 +3105,7 @@ def main(argv: list[str] | None = None) -> int:
 
     autostart: dict[str, Any] | None = None
     if args.live:
-        interface = args.iface or _default_live_interface()
+        interface = args.iface or ("any" if hasattr(socket, "AF_PACKET") else _default_live_interface())
         autostart = {"mode": "live", "interface": interface, "bpf_filter": args.bpf, "benchmark": args.benchmark}
     elif args.sample:
         autostart = {"mode": "sample", "bpf_filter": args.bpf, "benchmark": args.benchmark}

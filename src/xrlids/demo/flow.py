@@ -77,6 +77,7 @@ class Flow:
     snapshot_seq: int = 0
     fast_path_triggered: bool = False
     closed_reason: str = ""
+    capture_iface: str = ""
 
     def snapshot(self, seq: int = 1, fast_path: bool = False) -> Flow:
         """Create a non-destructive read-only mid-flow snapshot preserving R10 semantics."""
@@ -106,6 +107,7 @@ class Flow:
             snapshot_seq=seq,
             fast_path_triggered=fast_path,
             closed_reason="FAST_PATH_PACKET" if fast_path else "ACTIVE_SNAPSHOT",
+            capture_iface=self.capture_iface,
         )
 
     def add_packet(self, pkt: PacketInfo, is_forward: bool) -> None:
@@ -116,6 +118,8 @@ class Flow:
             self.source_first_port = pkt.src_port
             self.dest_first_ip = pkt.dst_ip
             self.dest_first_port = pkt.dst_port
+        if getattr(pkt, "capture_iface", "") and not self.capture_iface:
+            self.capture_iface = pkt.capture_iface
 
         self.last_time = pkt.timestamp
         self.packet_lengths.append(pkt.packet_length)

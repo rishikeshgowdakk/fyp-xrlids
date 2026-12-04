@@ -23,7 +23,7 @@ import select
 import sys
 import threading
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Callable, Generator, Iterable, Iterator, Sequence
 
@@ -179,7 +179,7 @@ class PacketCaptureService:
                 break
             self.stats.packets_captured += 1
             self.stats.bytes_captured += pkt.packet_length
-            yield pkt
+            yield pkt if pkt.capture_iface else replace(pkt, capture_iface="simulator")
 
     def _stream_pcap(self) -> Generator[PacketInfo, None, None]:
         """Stream from recorded PCAP file."""
@@ -195,7 +195,7 @@ class PacketCaptureService:
                 break
             self.stats.packets_captured += 1
             self.stats.bytes_captured += pkt.packet_length
-            yield pkt
+            yield pkt if pkt.capture_iface else replace(pkt, capture_iface="pcap")
 
     def _stream_live_socket(self) -> Generator[PacketInfo, None, None]:
         """Stream from live OS network interface (Linux AF_PACKET, Windows Npcap/SIO_RCVALL, macOS Scapy)."""
@@ -272,7 +272,12 @@ class PacketCaptureService:
                 except Exception:  # pragma: no cover - observer must not kill capture
                     logger.debug("Raw packet observer failed", exc_info=True)
 
-            pkt_info = parse_packet_bytes(raw_data, ts)
+            eff_iface = ifname or (
+                self.config.interface
+                if self.config.interface and self.config.interface != "any"
+                else ""
+            )
+            pkt_info = parse_packet_bytes(raw_data, ts, capture_iface=eff_iface)
             if pkt_info is None:
                 self.stats.malformed_packets += 1
                 continue
@@ -320,7 +325,12 @@ class PacketCaptureService:
                             self.raw_packet_callback(raw_data, ts)
                         except Exception:
                             pass
-                    pkt_info = parse_packet_bytes(raw_data, ts)
+                    xp_iface = (
+                        self.config.interface
+                        if self.config.interface and self.config.interface != "any"
+                        else ""
+                    )
+                    pkt_info = parse_packet_bytes(raw_data, ts, capture_iface=xp_iface)
                     if pkt_info is None:
                         self.stats.malformed_packets += 1
                         continue

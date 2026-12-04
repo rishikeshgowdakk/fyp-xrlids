@@ -222,14 +222,16 @@ async function loadLiveInterfaces() {
 
     const sel = document.getElementById('select-interface');
     if (sel) {
+      let opts = '';
       if (detectedInterfaces.length > 0) {
-        sel.innerHTML = detectedInterfaces.map(iface => {
+        opts += detectedInterfaces.map(iface => {
           const isDef = iface === defaultInterface;
-          return `<option value="${escapeHtml(iface)}" ${isDef ? 'selected' : ''}>${escapeHtml(iface)}${isDef ? ' (Active)' : ''}</option>`;
+          return `<option value="${escapeHtml(iface)}" ${isDef ? 'selected' : ''}>${escapeHtml(iface)}${isDef ? ' (Wi-Fi/LAN)' : ''}</option>`;
         }).join('');
-      } else {
-        sel.innerHTML = `<option value="">Auto-detect Wi-Fi / Ethernet</option>`;
       }
+      opts += `<option value="any">any (Wi-Fi + lo)</option>`;
+      opts += `<option value="lo">lo (Loopback only)</option>`;
+      sel.innerHTML = opts;
     }
 
     const hostPill = document.getElementById('host-ip-pill');
@@ -397,7 +399,8 @@ function renderUI(data) {
   if (btnStart) btnStart.disabled = isRunning;
   if (btnStop) btnStop.disabled = !isRunning;
 
-  // 2. Metric Cards
+  // 2. Metric Cards & Capture Provenance Breakdown
+  window._lastEnforcementEnabled = Boolean(data.firewall && data.firewall.enforcement_enabled);
   if (data.metrics) {
     const pEl = document.getElementById('cnt-packets');
     const fEl = document.getElementById('cnt-flows');
@@ -408,6 +411,18 @@ function renderUI(data) {
     if (fEl) fEl.textContent = Number(data.metrics.flows_processed || 0).toLocaleString();
     if (tEl) tEl.textContent = Number(data.metrics.threats_detected || 0).toLocaleString();
     if (aEl) aEl.textContent = Number(data.metrics.active_alerts || 0).toLocaleString();
+  }
+  if (data.provenance) {
+    const pp = data.provenance.packets || {};
+    const pf = data.provenance.flows || {};
+    const pSub = document.getElementById('prov-packets-sub');
+    const fSub = document.getElementById('prov-flows-sub');
+    if (pSub) {
+      pSub.textContent = `Ext Wi-Fi: ${Number(pp.EXTERNAL_WIFI || 0).toLocaleString()} · Loopback: ${Number(pp.LOOPBACK || 0).toLocaleString()} · Sim: ${Number(pp.SIMULATOR || 0).toLocaleString()} · PCAP: ${Number(pp.PCAP_REPLAY || 0).toLocaleString()}`;
+    }
+    if (fSub) {
+      fSub.textContent = `Ext Wi-Fi: ${Number(pf.EXTERNAL_WIFI || 0).toLocaleString()} · Loopback: ${Number(pf.LOOPBACK || 0).toLocaleString()} · Sim: ${Number(pf.SIMULATOR || 0).toLocaleString()} · PCAP: ${Number(pf.PCAP_REPLAY || 0).toLocaleString()}`;
+    }
   }
 
   // 3. Live Wire Packets Table (only render DOM when expanded & not paused)
@@ -516,7 +531,7 @@ function renderPacketsTable(packets) {
       return `
         <tr>
           <td class="mono" style="font-size: 0.7rem; color: var(--text-dim);">${escapeHtml(timeStr)}</td>
-          <td><span class="badge badge-rf">${escapeHtml(pkt.protocol || 'IP')}</span></td>
+          <td><span class="badge badge-rf">${escapeHtml(pkt.protocol || 'IP')}</span> ${renderProvenanceBadge(pkt.capture_provenance, pkt.capture_iface)}</td>
           <td><span class="badge ${flagClass}">${escapeHtml(flags)}</span></td>
           <td class="mono" style="font-size: 0.73rem;">${escapeHtml(pkt.src_endpoint || '')} → ${escapeHtml(pkt.dst_endpoint || '')}</td>
           <td class="mono" style="font-size: 0.72rem;">${Number(pkt.length || 0)} B</td>
@@ -528,6 +543,24 @@ function renderPacketsTable(packets) {
     lastPacketsHtml = html;
     tbody.innerHTML = html;
   }
+}
+
+function renderProvenanceBadge(prov, iface) {
+  const p = String(prov || '').toUpperCase();
+  const ifc = iface ? ` · ${escapeHtml(iface)}` : '';
+  if (p === 'EXTERNAL_WIFI') {
+    return `<span class="badge badge-benign" title="External Wi-Fi / LAN wire traffic">WIFI${ifc}</span>`;
+  }
+  if (p === 'LOOPBACK') {
+    return `<span class="badge badge-amber" title="Localhost / Loopback traffic (not external Laptop 2)">LOOPBACK${ifc || ' · lo'}</span>`;
+  }
+  if (p === 'PCAP_REPLAY') {
+    return `<span class="badge badge-rf" title="Recorded PCAP file replay">PCAP</span>`;
+  }
+  if (p === 'SIMULATOR') {
+    return `<span class="badge badge-none" title="Synthetic / Isolated Lab simulator">SIMULATOR</span>`;
+  }
+  return ifc ? `<span class="badge badge-none">${escapeHtml(iface)}</span>` : '';
 }
 
 function renderStageBadge(stage) {
@@ -611,10 +644,10 @@ function renderDetectionTable(detections) {
       let gateClass = 'badge-benign';
       if (d.safety_override) {
         gateClass = 'badge-amber';
-        gateStatus = 'OVERRIDDEN';
+        gateStatus = `OVERRIDDEN → ${d.enforced_action || 'ALERT'}`;
       } else if (gateStatus === 'ISOLATE' || gateStatus.includes('BLOCK')) {
-        gateClass = 'badge-attack';
-        gateStatus = 'ISOLATED';
+        gateClass = window._lastEnforcementEnabled ? 'badge-attack' : 'badge-amber';
+        gateStatus = window._lastEnforcementEnabled ? 'ISOLATED' : 'ISOLATE (ADVISORY)';
       } else if (gateStatus === 'RATE_LIMIT' || gateStatus === 'ALERT') {
         gateClass = 'badge-amber';
       }
@@ -626,12 +659,13 @@ function renderDetectionTable(detections) {
       const subLine = (hybridScore > Number(d.attack_score || 0) + 0.01)
         ? `<div style="font-size: 0.65rem; color: var(--status-amber);">Hybrid ${(hybridScore * 100).toFixed(0)}% · ${rfTxt}</div>`
         : (rfTxt ? `<div style="font-size: 0.65rem; color: var(--text-dim);">${rfTxt}</div>` : '');
+      const srcIpDisp = d.source_ip || String(d.src_endpoint || '').split(':')[0] || '—';
 
       return `
         <tr class="clickable ${isSelected ? 'selected' : ''}" onclick="selectFlow(${Number(d.flow_id)}, true)">
           <td>
-            <strong>#${Number(d.flow_id)}</strong> ${renderStageBadge(d.flow_stage)}
-            <div class="mono" style="font-size: 0.67rem; color: var(--text-muted); margin-top: 2px;">${escapeHtml(d.src_endpoint || '')} → ${escapeHtml(d.dst_endpoint || '')}</div>
+            <strong>#${Number(d.flow_id)}</strong> ${renderStageBadge(d.flow_stage)} ${renderProvenanceBadge(d.capture_provenance, d.capture_iface)}
+            <div class="mono" style="font-size: 0.67rem; color: var(--text-muted); margin-top: 2px;">Src IP: <strong>${escapeHtml(srcIpDisp)}</strong> · ${escapeHtml(d.src_endpoint || '')} → ${escapeHtml(d.dst_endpoint || '')}</div>
           </td>
           <td>${resBadge}</td>
           <td>${srcBadge}</td>
@@ -723,7 +757,8 @@ function updateDecisionCardHeader(targetFlow) {
 
   const endpEl = document.getElementById('card-endpoints-subtitle');
   if (endpEl) {
-    endpEl.textContent = `${targetFlow.src_endpoint || '—'} → ${targetFlow.dst_endpoint || '—'} [${targetFlow.flow_stage || 'COMPLETED'}]`;
+    const provStr = targetFlow.capture_provenance ? `${targetFlow.capture_provenance}${targetFlow.capture_iface ? ' / ' + targetFlow.capture_iface : ''} · ` : '';
+    endpEl.textContent = `${provStr}${targetFlow.src_endpoint || '—'} → ${targetFlow.dst_endpoint || '—'} [${targetFlow.flow_stage || 'COMPLETED'}]`;
   }
 
   if (targetFlow.src_endpoint) {
@@ -782,10 +817,14 @@ function updateDecisionCardHeader(targetFlow) {
 
   const enfEl = document.getElementById('resp-enforced-action');
   if (enfEl) {
-    enfEl.textContent = targetFlow.enforced_action || 'ALLOW';
-    enfEl.style.color = (targetFlow.enforced_action === 'ISOLATE' || (targetFlow.enforced_action && targetFlow.enforced_action.includes('BLOCK')))
-      ? 'var(--status-red)'
-      : ((targetFlow.enforced_action === 'RATE_LIMIT' || targetFlow.enforced_action === 'ALERT') ? 'var(--status-amber)' : 'var(--status-green)');
+    const rawEnf = targetFlow.enforced_action || 'ALLOW';
+    const isIso = (rawEnf === 'ISOLATE' || rawEnf.includes('BLOCK'));
+    enfEl.textContent = (isIso && !window._lastEnforcementEnabled)
+      ? 'ISOLATE (Advisory Only — 0 Host Changes)'
+      : rawEnf;
+    enfEl.style.color = isIso
+      ? (window._lastEnforcementEnabled ? 'var(--status-red)' : 'var(--status-amber)')
+      : ((rawEnf === 'RATE_LIMIT' || rawEnf === 'ALERT') ? 'var(--status-amber)' : 'var(--status-green)');
   }
 
   const gwStatusEl = document.getElementById('inv-gw-status');
@@ -951,7 +990,10 @@ function buildStartPayload() {
   const mode = (selectedMode === 'raw_pcap') ? 'pcap' : selectedMode;
   const body = { mode, benchmark, detection_engine, streaming_snapshots: (mode === 'live') };
   if (selectedMode === 'live') {
-    // Let backend auto-detect the currently active Wi-Fi/Ethernet adapter dynamically
+    const ifaceSel = document.getElementById('select-interface');
+    if (ifaceSel && ifaceSel.value) {
+      body.interface = ifaceSel.value;
+    }
   } else if (selectedMode === 'raw_pcap') {
     body.pcap = 'official_raw';
     body.pace_speed = 3.0;

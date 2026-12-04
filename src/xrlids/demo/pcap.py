@@ -39,6 +39,7 @@ class PacketInfo:
     psh: bool = False
     urg: bool = False
     raw_flags: int = 0
+    capture_iface: str = ""
 
     @property
     def source_ip(self) -> str:
@@ -87,7 +88,7 @@ class PcapReader:
                     yield parsed
 
 
-def parse_packet_bytes(raw_bytes: bytes, timestamp: float) -> PacketInfo | None:
+def parse_packet_bytes(raw_bytes: bytes, timestamp: float, capture_iface: str = "") -> PacketInfo | None:
     """Parse Ethernet + IPv4 + TCP/UDP headers into PacketInfo."""
     # Minimum Ethernet frame is 14 bytes
     if len(raw_bytes) < 14:
@@ -164,6 +165,7 @@ def parse_packet_bytes(raw_bytes: bytes, timestamp: float) -> PacketInfo | None:
         psh=psh,
         urg=urg,
         raw_flags=raw_flags,
+        capture_iface=capture_iface,
     )
 
 
