@@ -1,0 +1,157 @@
+{
+  "contract_id": "LIVE_CTX_V1",
+  "schema_hash": "5b3bae490e846c120a4e42c7f0922d656540acef3d9dfe4fef26e183999e3ca2",
+  "features": [
+    "flow_duration_ms",
+    "flow_packets_per_s",
+    "flow_bytes_per_s",
+    "packet_length_mean",
+    "packet_length_std",
+    "syn_count",
+    "ack_count",
+    "rst_count",
+    "fin_count",
+    "syn_ack_ratio",
+    "protocol",
+    "packet_count",
+    "is_half_open",
+    "src_unique_dst_ports_10s",
+    "src_syn_only_flows_5s",
+    "src_udp_pkts_5s",
+    "src_icmp_pkts_5s",
+    "src_slow_tcp_sockets_15s"
+  ],
+  "registered_in_production": true,
+  "r10_preserved_untouched": true,
+  "training_counts": {
+    "BENIGN": 3527,
+    "PORT_SCAN": 1259,
+    "SLOW_HTTP_DOS": 1736,
+    "HTTP_BURST_DOS": 2877,
+    "UDP_FLOOD": 561,
+    "TCP_SYN_FLOOD": 2886,
+    "ICMP_FLOOD": 482,
+    "CSE2018_GOLDENEYE": 1500
+  },
+  "val_counts": {
+    "BENIGN": 1205,
+    "PORT_SCAN": 377,
+    "SLOW_HTTP_DOS": 581,
+    "HTTP_BURST_DOS": 937,
+    "UDP_FLOOD": 208,
+    "TCP_SYN_FLOOD": 1056,
+    "ICMP_FLOOD": 177,
+    "CSE2018_GOLDENEYE": 500
+  },
+  "heldout_test_counts": {
+    "BENIGN": 1954,
+    "PORT_SCAN": 744,
+    "SLOW_HTTP_DOS": 652,
+    "HTTP_BURST_DOS": 2111,
+    "UDP_FLOOD": 392,
+    "TCP_SYN_FLOOD": 2132,
+    "ICMP_FLOOD": 342,
+    "CSE2018_GOLDENEYE": 500
+  },
+  "overall_heldout_metrics": {
+    "threshold": 0.5,
+    "positive_class": 1,
+    "score_definition": "P(class=1) or a comparable continuous detector score",
+    "confusion": {
+      "tn": 1744,
+      "fp": 210,
+      "fn": 0,
+      "tp": 6873
+    },
+    "population": 8827,
+    "positive_support": 6873,
+    "negative_support": 1954,
+    "accuracy": 0.9762093576526566,
+    "precision": 0.9703515459551038,
+    "recall": 1.0,
+    "f1": 0.9849527085124677,
+    "macro_f1": 0.9640826279176724,
+    "weighted_f1": 0.9757128450294656,
+    "balanced_accuracy": 0.9462640736949847,
+    "specificity": 0.8925281473899693,
+    "fpr": 0.10747185261003071,
+    "fnr": 0.0,
+    "per_class": {
+      "benign": {
+        "precision": 1.0,
+        "recall": 0.8925281473899693,
+        "f1": 0.9432125473228772,
+        "support": 1954
+      },
+      "attack": {
+        "precision": 0.9703515459551038,
+        "recall": 1.0,
+        "f1": 0.9849527085124677,
+        "support": 6873
+      }
+    },
+    "roc_auc": 0.9931426222289138,
+    "pr_auc": 0.9962915408848655,
+    "reason": null
+  },
+  "per_attack_heldout_metrics": {
+    "BENIGN": {
+      "support": 1954,
+      "false_positives": 210,
+      "fpr": 0.107472,
+      "mean_prob": 0.0871
+    },
+    "CSE2018_GOLDENEYE": {
+      "support": 500,
+      "detected": 500,
+      "recall": 1.0,
+      "mean_prob": 0.9985
+    },
+    "HTTP_BURST_DOS": {
+      "support": 2111,
+      "detected": 2111,
+      "recall": 1.0,
+      "mean_prob": 0.9144
+    },
+    "ICMP_FLOOD": {
+      "support": 342,
+      "detected": 342,
+      "recall": 1.0,
+      "mean_prob": 0.9994
+    },
+    "PORT_SCAN": {
+      "support": 744,
+      "detected": 744,
+      "recall": 1.0,
+      "mean_prob": 0.9995
+    },
+    "SLOW_HTTP_DOS": {
+      "support": 652,
+      "detected": 652,
+      "recall": 1.0,
+      "mean_prob": 0.9991
+    },
+    "TCP_SYN_FLOOD": {
+      "support": 2132,
+      "detected": 2132,
+      "recall": 1.0,
+      "mean_prob": 0.9994
+    },
+    "UDP_FLOOD": {
+      "support": 392,
+      "detected": 392,
+      "recall": 1.0,
+      "mean_prob": 0.9817
+    }
+  },
+  "treeshap_mean_abs_sample": {
+    "flow_duration_ms": 1.7677,
+    "flow_bytes_per_s": 0.9876,
+    "packet_length_std": 0.6184,
+    "rst_count": 0.5996,
+    "is_half_open": 0.5041,
+    "ack_count": 0.4866,
+    "packet_count": 0.4394,
+    "syn_ack_ratio": 0.4362
+  }
+}

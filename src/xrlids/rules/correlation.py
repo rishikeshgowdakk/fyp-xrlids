@@ -25,6 +25,8 @@ class DestinationProbeRecord:
     syn_count: int = 0
     ack_count: int = 0
     alert_emitted: bool = False
+    last_alert_ts: float = 0.0
+    last_alert_ports_count: int = 0
 
     def purge_expired_ports(self, cutoff: float) -> None:
         """Purge activity if last seen timestamp is before the cutoff window."""
@@ -34,6 +36,8 @@ class DestinationProbeRecord:
             self.syn_count = 0
             self.ack_count = 0
             self.alert_emitted = False
+            self.last_alert_ts = 0.0
+            self.last_alert_ports_count = 0
 
 
 @dataclass
@@ -180,6 +184,10 @@ class MultiFlowPortScanCorrelator:
         if not clean_src or not clean_dst or port <= 0 or port > 65535:
             return None
 
+        # Reject ACK-only / teardown flows lacking SYN or scan initiation flags
+        if not is_syn:
+            return None
+
         now = float(timestamp) if timestamp is not None else time.monotonic()
 
         with self._lock:
@@ -237,8 +245,15 @@ class MultiFlowPortScanCorrelator:
             # Check Vertical Port Scan: probing multiple ports on a SINGLE target
             target_unique_ports = len(dst_rec.ports)
             if target_unique_ports >= self.min_unique_ports and dst_rec.probe_count >= self.min_probes:
-                if not dst_rec.alert_emitted:
+                should_emit = (
+                    not dst_rec.alert_emitted
+                    or (now - dst_rec.last_alert_ts) >= 5.0
+                    or (target_unique_ports - dst_rec.last_alert_ports_count) >= 15
+                )
+                if should_emit:
                     dst_rec.alert_emitted = True
+                    dst_rec.last_alert_ts = now
+                    dst_rec.last_alert_ports_count = target_unique_ports
                     probed_list = sorted(list(dst_rec.ports))
                     return PortScanCorrelationResult(
                         is_port_scan=True,
@@ -277,6 +292,26 @@ class MultiFlowPortScanCorrelator:
                     )
 
             return None
+
+    def get_pair_stats(self, source_ip: str, dest_ip: str) -> dict[str, Any] | None:
+        """Return current sliding-window port scan telemetry for (source_ip, dest_ip)."""
+        clean_src = str(source_ip).strip()
+        clean_dst = str(dest_ip).strip()
+        with self._lock:
+            src_state = self._sources.get(clean_src)
+            if src_state is None:
+                return None
+            dst_rec = src_state.destinations.get(clean_dst)
+            if dst_rec is None:
+                return None
+            ports = sorted(dst_rec.ports)
+            return {
+                "unique_ports_count": len(ports),
+                "probed_ports": ports,
+                "probe_count": dst_rec.probe_count,
+                "alert_emitted": dst_rec.alert_emitted,
+                "window_seconds": round(max(0.0, dst_rec.last_seen - dst_rec.first_seen), 2),
+            }
 
     def _prune_stale(self, current_time: float) -> int:
         """Prune all expired sources older than window_seconds."""
@@ -324,8 +359,8 @@ class MultiFlowDDoSCorrelator:
         min_syn_flows: int = 20,
         min_syn_packets: int = 35,
         min_same_port_flows: int = 35,
-        min_udp_packets: int = 250,
-        min_udp_src_ports: int = 15,
+        min_udp_packets: int = 150,
+        min_udp_src_ports: int = 8,
         max_tracked_pairs: int = 2000,
     ) -> None:
         self.window_seconds = max(1.0, float(window_seconds))
@@ -503,4 +538,101 @@ class MultiFlowDDoSCorrelator:
                         ),
                     )
 
+            return None
+
+
+@dataclass(frozen=True)
+class SlowHttpCorrelationResult:
+    """Deterministic result of sliding-window Slow HTTP DoS correlation."""
+
+    is_slow_http: bool
+    source_ip: str
+    target_ip: str
+    target_port: int
+    distinct_sockets: int
+    window_seconds: float
+    rule_id: str = "RULE-SLOW-HTTP-DOS"
+    severity: str = "HIGH"
+    description: str = ""
+
+
+class MultiFlowSlowHttpCorrelator:
+    """Bounded, sliding-window correlator for Slow HTTP / Slowloris connection exhaustion.
+
+    Tracks distinct slow low-rate client sockets ``(src_port)`` per
+    ``(src_ip, dst_ip, dst_port)`` tuple so single persistent keep-alive / WebSocket
+    connections never trigger, while concurrent held slow sessions (e.g. >= 4 sockets
+    within 15s) reliably trigger deterministic detection.
+    """
+
+    def __init__(
+        self,
+        window_seconds: float = 6.0,
+        min_distinct_sockets: int = 4,
+        max_tracked_targets: int = 2000,
+    ) -> None:
+        self.window_seconds = max(2.0, float(window_seconds))
+        self.min_distinct_sockets = max(2, int(min_distinct_sockets))
+        self.max_tracked_targets = max(10, int(max_tracked_targets))
+        # Key: (src_ip, dst_ip, dst_port) -> dict[src_port, last_timestamp]
+        self._targets: OrderedDict[tuple[str, str, int], dict[int, float]] = OrderedDict()
+        self._lock = threading.RLock()
+
+    def reset(self) -> None:
+        """Clear all slow-HTTP tracking state."""
+        with self._lock:
+            self._targets.clear()
+
+    def record_slow_flow(
+        self,
+        *,
+        source_ip: str,
+        dest_ip: str,
+        source_port: int,
+        dest_port: int,
+        timestamp: float | None = None,
+    ) -> SlowHttpCorrelationResult | None:
+        clean_src = str(source_ip).strip()
+        clean_dst = str(dest_ip).strip()
+        sport = int(source_port)
+        dport = int(dest_port)
+        if not clean_src or not clean_dst or sport <= 0 or dport <= 0:
+            return None
+
+        now = float(timestamp) if timestamp is not None else time.monotonic()
+        cutoff = now - self.window_seconds
+        key = (clean_src, clean_dst, dport)
+
+        with self._lock:
+            if key in self._targets:
+                sockets = self._targets[key]
+                self._targets.move_to_end(key)
+            else:
+                if len(self._targets) >= self.max_tracked_targets:
+                    self._targets.popitem(last=False)
+                sockets = {}
+                self._targets[key] = sockets
+
+            # Prune expired sockets outside sliding window
+            expired = [p for p, ts in sockets.items() if ts < cutoff]
+            for p in expired:
+                del sockets[p]
+
+            prev_ts = sockets.get(sport, 0.0)
+            sockets[sport] = max(prev_ts, now)
+
+            n_distinct = len(sockets)
+            if n_distinct >= self.min_distinct_sockets:
+                return SlowHttpCorrelationResult(
+                    is_slow_http=True,
+                    source_ip=clean_src,
+                    target_ip=clean_dst,
+                    target_port=dport,
+                    distinct_sockets=n_distinct,
+                    window_seconds=self.window_seconds,
+                    description=(
+                        f"Slow HTTP DoS connection exhaustion: {clean_src} held {n_distinct} "
+                        f"low-rate TCP sockets open against {clean_dst}:{dport} within {self.window_seconds:.0f}s."
+                    ),
+                )
             return None
