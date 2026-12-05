@@ -2,17 +2,26 @@
 set -e
 
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PYTHON="$DIR/.venv/bin/python"
-PYTEST="$DIR/.venv/bin/pytest"
 
-if [ ! -x "$PYTHON" ]; then
-    echo "ERROR: Virtual environment not found or python executable is missing at:"
-    echo "  $DIR/.venv"
-    echo ""
-    echo "Please set up the virtual environment before running this script:"
-    echo "  python3 -m venv .venv"
-    echo "  .venv/bin/pip install -r requirements.txt"
-    echo "  .venv/bin/pip install -e ."
+if [ -x "$DIR/.venv/bin/python" ]; then
+    PYTHON="$DIR/.venv/bin/python"
+    PYTEST="$DIR/.venv/bin/pytest"
+elif [ -n "${VIRTUAL_ENV:-}" ] && [ -x "$VIRTUAL_ENV/bin/python" ]; then
+    PYTHON="$VIRTUAL_ENV/bin/python"
+    PYTEST="$VIRTUAL_ENV/bin/pytest"
+elif command -v python3 >/dev/null 2>&1; then
+    PYTHON="$(command -v python3)"
+    PYTEST="$(command -v pytest 2>/dev/null || true)"
+elif command -v python >/dev/null 2>&1; then
+    PYTHON="$(command -v python)"
+    PYTEST="$(command -v pytest 2>/dev/null || true)"
+else
+    echo "ERROR: Python executable not found (checked $DIR/.venv/bin/python, VIRTUAL_ENV, python3, python)." >&2
+    echo "" >&2
+    echo "Please set up the virtual environment before running this script:" >&2
+    echo "  python3 -m venv .venv" >&2
+    echo "  .venv/bin/pip install -r requirements.txt" >&2
+    echo "  .venv/bin/pip install -e ." >&2
     exit 1
 fi
 
@@ -171,7 +180,11 @@ case "${1:-dashboard}" in
         ;;
     test)
         echo "Running test suite..."
-        "$PYTEST" -q
+        if [ -n "${PYTEST:-}" ] && [ -x "$PYTEST" ]; then
+            "$PYTEST" -q
+        else
+            "$PYTHON" -m pytest -q
+        fi
         ;;
     help|-h|--help)
         echo "Usage: ./run.sh [dashboard|live|live-test|verify|demo|test] [port] [benchmark] [iface]"

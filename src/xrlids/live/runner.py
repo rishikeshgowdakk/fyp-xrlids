@@ -413,7 +413,7 @@ class LivePipelineRunner:
                     )
                     score = float(res.attack_score)
                     inf_source = res.inference_source
-                    rf_score = float(res.rf_score)
+                    rf_score = float(res.rf_score) if res.rf_score is not None else None
                     lstm_score = float(res.lstm_score) if res.lstm_score is not None else None
                     fusion_score = float(res.fusion_score) if res.fusion_score is not None else None
                 elif hasattr(self.detector_model, "predict_proba"):

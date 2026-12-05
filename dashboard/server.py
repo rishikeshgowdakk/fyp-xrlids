@@ -1933,7 +1933,7 @@ class LiveSession:
                         )
                         pred = inf_res.prediction
                         score = float(inf_res.attack_score)
-                        rf_score = float(inf_res.rf_score)
+                        rf_score = float(inf_res.rf_score) if inf_res.rf_score is not None else None
                         xgb_score = float(inf_res.xgb_score) if inf_res.xgb_score is not None else score
                         lstm_score = float(inf_res.lstm_score) if inf_res.lstm_score is not None else None
                         fusion_score = float(inf_res.fusion_score) if inf_res.fusion_score is not None else None

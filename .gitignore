@@ -42,6 +42,7 @@ results/**/predictions_test.csv
 !models/dqn/*.pt
 !models/fusion/*.json
 !models/multiclass/*.joblib
+!models/live_ctx_v1/*.joblib
 
 # Flagship experiment checkpoints and preprocessors for replay & dashboard
 !results/experiments/EXP-P1-UNIFIED-R10-001/*.joblib
