@@ -960,6 +960,43 @@ function showShapUnavailable() {
   }
 }
 
+const SHAP_FRIENDLY_LABELS = {
+  flow_duration_ms: 'Flow Duration',
+  flow_packets_per_s: 'Packet Rate',
+  flow_bytes_per_s: 'Byte Rate',
+  packet_length_mean: 'Avg Packet Size',
+  packet_length_std: 'Packet Size Spread',
+  syn_count: 'SYN Flags',
+  ack_count: 'ACK Flags',
+  rst_count: 'RST Flags',
+  fin_count: 'FIN Flags',
+  syn_ack_ratio: 'SYN / ACK Ratio',
+  protocol: 'Protocol',
+  packet_count: 'Packets in Flow',
+  is_half_open: 'Half-Open TCP',
+  src_unique_dst_ports_10s: 'Ports Probed (10s)',
+  src_syn_only_flows_5s: 'Unanswered SYNs (5s)',
+  src_udp_pkts_5s: 'UDP Burst (5s)',
+  src_icmp_pkts_5s: 'ICMP Burst (5s)',
+  src_slow_tcp_sockets_15s: 'Slow Sockets (15s)',
+};
+
+function formatShapFeatureValue(name, val) {
+  const n = Number(val || 0);
+  if (name === 'flow_duration_ms') return n >= 1000 ? `${(n / 1000).toFixed(2)} s` : `${n.toFixed(0)} ms`;
+  if (name === 'flow_bytes_per_s') {
+    if (n >= 1048576) return `${(n / 1048576).toFixed(1)} MB/s`;
+    if (n >= 1024) return `${(n / 1024).toFixed(1)} KB/s`;
+    return `${n.toFixed(0)} B/s`;
+  }
+  if (name === 'flow_packets_per_s') return `${n >= 100 ? n.toFixed(0) : n.toFixed(1)} /s`;
+  if (name === 'packet_length_mean' || name === 'packet_length_std') return `${n.toFixed(0)} B`;
+  if (name === 'is_half_open') return n >= 0.5 ? 'Yes' : 'No';
+  if (name === 'protocol') return n === 6 ? 'TCP' : (n === 17 ? 'UDP' : (n === 1 ? 'ICMP' : String(n)));
+  if (name === 'syn_ack_ratio') return n.toFixed(2);
+  return Number.isInteger(n) ? String(n) : n.toFixed(1);
+}
+
 function renderShapExplanation(data) {
   const container = document.getElementById('shap-bars-container');
   if (!container) return;
@@ -976,11 +1013,14 @@ function renderShapExplanation(data) {
     metaEl.textContent = lat ? `${model} (${lat})` : model;
   }
 
-  const feats = data.top_features || data.features || [];
-  if (!feats || feats.length === 0) {
+  const rawFeats = data.top_features || data.features || [];
+  if (!rawFeats || rawFeats.length === 0) {
     showShapUnavailable();
     return;
   }
+
+  const significant = rawFeats.filter(f => Math.abs(Number(f.shap_attribution !== undefined ? f.shap_attribution : (f.attribution || 0))) >= 0.005);
+  const feats = (significant.length >= 3 ? significant : rawFeats).slice(0, 7);
 
   let maxAttr = 0.0001;
   feats.forEach(f => {
@@ -988,32 +1028,52 @@ function renderShapExplanation(data) {
     if (a > maxAttr) maxAttr = a;
   });
 
-  const barsHtml = feats.slice(0, 10).map(f => {
+  const topDriver = feats[0];
+  const topAttr = Number(topDriver.shap_attribution !== undefined ? topDriver.shap_attribution : (topDriver.attribution || 0));
+  const topLabel = SHAP_FRIENDLY_LABELS[topDriver.feature] || topDriver.feature;
+  const topValFmt = formatShapFeatureValue(topDriver.feature, topDriver.value);
+  const verdict = String(data.prediction_label || '').toUpperCase() === 'ATTACK' ? 'ATTACK' : 'BENIGN';
+  const summaryHtml = `
+    <div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.7rem; margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid var(--border-subtle);">
+      <span style="color: var(--text-secondary);">Main driver: <strong>${escapeHtml(topLabel)}</strong> (${escapeHtml(topValFmt)}) pushed toward <strong style="color: ${topAttr >= 0 ? 'var(--status-red)' : 'var(--accent)'};">${topAttr >= 0 ? 'ATTACK' : 'BENIGN'}</strong></span>
+      <span class="mono" style="font-size: 0.65rem; color: var(--text-dim);"><span style="color: var(--accent);">← Safe</span> | <span style="color: var(--status-red);">Risk →</span></span>
+    </div>
+  `;
+
+  const barsHtml = feats.map(f => {
     const attr = Number(f.shap_attribution !== undefined ? f.shap_attribution : (f.attribution || 0));
     const val = (f.value !== undefined) ? Number(f.value) : 0;
     const isPos = (attr >= 0);
     const widthPct = Math.min(100, Math.round((Math.abs(attr) / maxAttr) * 100));
+    const friendlyName = SHAP_FRIENDLY_LABELS[f.feature] || f.feature || '';
+    const valStr = formatShapFeatureValue(f.feature, val);
 
-    const barFill = isPos
-      ? `<div class="shap-bar-fill-pos" style="width: ${widthPct}%; margin-left: 0;"></div>`
-      : `<div class="shap-bar-fill-neg" style="width: ${widthPct}%; margin-left: auto;"></div>`;
+    const leftHalf = !isPos
+      ? `<div class="shap-bar-fill-neg" style="width: ${widthPct}%; margin-left: auto; border-radius: 2px 0 0 2px;"></div>`
+      : '';
+    const rightHalf = isPos
+      ? `<div class="shap-bar-fill-pos" style="width: ${widthPct}%; margin-right: auto; border-radius: 0 2px 2px 0;"></div>`
+      : '';
 
     const sign = isPos ? '+' : '';
     const colorStyle = isPos ? 'color: var(--status-red);' : 'color: var(--accent);';
+    const impactTag = `${sign}${attr.toFixed(2)} ${isPos ? 'Risk' : 'Safe'}`;
 
     return `
       <div class="shap-bar-row">
-        <span class="shap-feat-name" title="${escapeHtml(f.feature || '')}">${escapeHtml(f.feature || '')}</span>
-        <span class="shap-feat-val">${val.toFixed(1)}</span>
+        <span class="shap-feat-name" title="${escapeHtml(f.feature || '')}">${escapeHtml(friendlyName)}</span>
+        <span class="shap-feat-val">${escapeHtml(valStr)}</span>
         <div class="shap-bar-track">
-          ${barFill}
+          <div class="shap-bar-half">${leftHalf}</div>
+          <div class="shap-bar-center-line"></div>
+          <div class="shap-bar-half">${rightHalf}</div>
         </div>
-        <span class="shap-attr-val" style="${colorStyle}">${sign}${attr.toFixed(4)}</span>
+        <span class="shap-attr-val" style="${colorStyle}; min-width: 78px; text-align: right;">${impactTag}</span>
       </div>
     `;
   }).join('');
 
-  container.innerHTML = barsHtml;
+  container.innerHTML = summaryHtml + barsHtml;
 }
 
 // ---------------------------------------------------- User Actions

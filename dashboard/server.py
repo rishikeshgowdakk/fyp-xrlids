@@ -751,6 +751,13 @@ class LiveSession:
 
             self._reset_locked()
             req_benchmark = (benchmark or "unified").strip()
+            if (
+                mode == "live"
+                and req_benchmark == "unified"
+                and use_live_context is not False
+                and (REPO_ROOT / "models" / "live_ctx_v1" / "xgboost_live_ctx_v1.json").exists()
+            ):
+                req_benchmark = "live_ctx_v1"
             explicit_live_ctx = (req_benchmark == "live_ctx_v1") or (use_live_context is True)
             if use_live_context is True and req_benchmark == "unified":
                 req_benchmark = "live_ctx_v1"
@@ -1720,7 +1727,7 @@ class LiveSession:
                 detection_engine=self.detection_engine,
                 trusted_gateway_ips=self._trusted_gateway_ips,
                 use_live_context=bool(getattr(self, "use_live_context", False)),
-                combine_live_context=(mode == "live"),
+                combine_live_context=False,
             )
             with self._lock:
                 self._monitor = monitor

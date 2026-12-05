@@ -24,33 +24,33 @@
   "registered_in_production": true,
   "r10_preserved_untouched": true,
   "training_counts": {
-    "BENIGN": 3527,
-    "PORT_SCAN": 1259,
-    "SLOW_HTTP_DOS": 1736,
-    "HTTP_BURST_DOS": 2877,
-    "UDP_FLOOD": 561,
-    "TCP_SYN_FLOOD": 2886,
-    "ICMP_FLOOD": 482,
+    "BENIGN": 7440,
+    "PORT_SCAN": 1136,
+    "SLOW_HTTP_DOS": 1755,
+    "HTTP_BURST_DOS": 2974,
+    "UDP_FLOOD": 565,
+    "TCP_SYN_FLOOD": 3011,
+    "ICMP_FLOOD": 514,
     "CSE2018_GOLDENEYE": 1500
   },
   "val_counts": {
-    "BENIGN": 1205,
-    "PORT_SCAN": 377,
-    "SLOW_HTTP_DOS": 581,
-    "HTTP_BURST_DOS": 937,
-    "UDP_FLOOD": 208,
-    "TCP_SYN_FLOOD": 1056,
-    "ICMP_FLOOD": 177,
+    "BENIGN": 2514,
+    "PORT_SCAN": 427,
+    "SLOW_HTTP_DOS": 596,
+    "HTTP_BURST_DOS": 1013,
+    "UDP_FLOOD": 192,
+    "TCP_SYN_FLOOD": 970,
+    "ICMP_FLOOD": 151,
     "CSE2018_GOLDENEYE": 500
   },
   "heldout_test_counts": {
-    "BENIGN": 1954,
-    "PORT_SCAN": 744,
-    "SLOW_HTTP_DOS": 652,
-    "HTTP_BURST_DOS": 2111,
-    "UDP_FLOOD": 392,
-    "TCP_SYN_FLOOD": 2132,
-    "ICMP_FLOOD": 342,
+    "BENIGN": 4662,
+    "PORT_SCAN": 728,
+    "SLOW_HTTP_DOS": 679,
+    "HTTP_BURST_DOS": 1979,
+    "UDP_FLOOD": 440,
+    "TCP_SYN_FLOOD": 1880,
+    "ICMP_FLOOD": 321,
     "CSE2018_GOLDENEYE": 500
   },
   "overall_heldout_metrics": {
@@ -58,100 +58,100 @@
     "positive_class": 1,
     "score_definition": "P(class=1) or a comparable continuous detector score",
     "confusion": {
-      "tn": 1744,
-      "fp": 210,
-      "fn": 0,
-      "tp": 6873
+      "tn": 4448,
+      "fp": 214,
+      "fn": 4,
+      "tp": 6523
     },
-    "population": 8827,
-    "positive_support": 6873,
-    "negative_support": 1954,
-    "accuracy": 0.9762093576526566,
-    "precision": 0.9703515459551038,
-    "recall": 1.0,
-    "f1": 0.9849527085124677,
-    "macro_f1": 0.9640826279176724,
-    "weighted_f1": 0.9757128450294656,
-    "balanced_accuracy": 0.9462640736949847,
-    "specificity": 0.8925281473899693,
-    "fpr": 0.10747185261003071,
-    "fnr": 0.0,
+    "population": 11189,
+    "positive_support": 6527,
+    "negative_support": 4662,
+    "accuracy": 0.980516578782733,
+    "precision": 0.968235119489387,
+    "recall": 0.999387161023441,
+    "f1": 0.9835645355850422,
+    "macro_f1": 0.9798226452338201,
+    "weighted_f1": 0.9804463493633251,
+    "balanced_accuracy": 0.9767420575601975,
+    "specificity": 0.954096954096954,
+    "fpr": 0.045903045903045905,
+    "fnr": 0.0006128389765589091,
     "per_class": {
       "benign": {
-        "precision": 1.0,
-        "recall": 0.8925281473899693,
-        "f1": 0.9432125473228772,
-        "support": 1954
+        "precision": 0.9991015274034142,
+        "recall": 0.954096954096954,
+        "f1": 0.9760807548825982,
+        "support": 4662
       },
       "attack": {
-        "precision": 0.9703515459551038,
-        "recall": 1.0,
-        "f1": 0.9849527085124677,
-        "support": 6873
+        "precision": 0.968235119489387,
+        "recall": 0.999387161023441,
+        "f1": 0.9835645355850422,
+        "support": 6527
       }
     },
-    "roc_auc": 0.9931426222289138,
-    "pr_auc": 0.9962915408848655,
+    "roc_auc": 0.9969944500739659,
+    "pr_auc": 0.996012869290698,
     "reason": null
   },
   "per_attack_heldout_metrics": {
     "BENIGN": {
-      "support": 1954,
-      "false_positives": 210,
-      "fpr": 0.107472,
-      "mean_prob": 0.0871
+      "support": 4662,
+      "false_positives": 214,
+      "fpr": 0.045903,
+      "mean_prob": 0.0377
     },
     "CSE2018_GOLDENEYE": {
       "support": 500,
       "detected": 500,
       "recall": 1.0,
-      "mean_prob": 0.9985
+      "mean_prob": 0.999
     },
     "HTTP_BURST_DOS": {
-      "support": 2111,
-      "detected": 2111,
+      "support": 1979,
+      "detected": 1979,
       "recall": 1.0,
-      "mean_prob": 0.9144
+      "mean_prob": 0.915
     },
     "ICMP_FLOOD": {
-      "support": 342,
-      "detected": 342,
+      "support": 321,
+      "detected": 321,
       "recall": 1.0,
       "mean_prob": 0.9994
     },
     "PORT_SCAN": {
-      "support": 744,
-      "detected": 744,
+      "support": 728,
+      "detected": 728,
       "recall": 1.0,
-      "mean_prob": 0.9995
+      "mean_prob": 0.9994
     },
     "SLOW_HTTP_DOS": {
-      "support": 652,
-      "detected": 652,
+      "support": 679,
+      "detected": 679,
       "recall": 1.0,
-      "mean_prob": 0.9991
+      "mean_prob": 0.9993
     },
     "TCP_SYN_FLOOD": {
-      "support": 2132,
-      "detected": 2132,
+      "support": 1880,
+      "detected": 1880,
       "recall": 1.0,
       "mean_prob": 0.9994
     },
     "UDP_FLOOD": {
-      "support": 392,
-      "detected": 392,
-      "recall": 1.0,
-      "mean_prob": 0.9817
+      "support": 440,
+      "detected": 436,
+      "recall": 0.990909,
+      "mean_prob": 0.9696
     }
   },
   "treeshap_mean_abs_sample": {
-    "flow_duration_ms": 1.7677,
-    "flow_bytes_per_s": 0.9876,
-    "packet_length_std": 0.6184,
-    "rst_count": 0.5996,
-    "is_half_open": 0.5041,
-    "ack_count": 0.4866,
-    "packet_count": 0.4394,
-    "syn_ack_ratio": 0.4362
+    "flow_duration_ms": 1.9447,
+    "flow_bytes_per_s": 1.1758,
+    "syn_ack_ratio": 0.938,
+    "packet_length_std": 0.7663,
+    "rst_count": 0.7635,
+    "ack_count": 0.5739,
+    "packet_count": 0.4561,
+    "flow_packets_per_s": 0.4383
   }
 }

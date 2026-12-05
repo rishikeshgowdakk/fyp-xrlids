@@ -181,6 +181,42 @@ def _generate_split_pcap(
             t += rng.uniform(0.03, 0.08)
         t += 1.0
 
+    # Enterprise Wi-Fi background benign: mDNS/SSDP 1-pkt device replies, slow router ICMP keepalives, & parallel HTTPS browsing (up to 10 tabs)
+    for idx in range(30 * n_multiplier):
+        host_idx += 1
+        sip = _safe_ip(src_prefix, host_idx)
+        pair_labels[(sip, dst_ip)] = "BENIGN"
+        pair_labels[(dst_ip, sip)] = "BENIGN"
+        # 1-pkt SSDP/mDNS device discovery burst (15-40 ephemeral ports, 1 pkt each, ports 5353/1900/55705)
+        if idx % 3 == 0:
+            for k in range(rng.randint(12, 35)):
+                pkts.append((t + k * 0.02, build_raw_packet(sip, dst_ip, 5353, 52000 + k, 17, None, rng.randint(40, 140))))
+            t += 1.5
+        # Slow router ICMP keepalive (15-35 pings spaced 8-15s apart -> ~0.1 pps, NOT a flood)
+        if idx % 4 == 0:
+            rcur = t
+            for _r in range(rng.randint(15, 30)):
+                pkts.append((rcur, _build_icmp_raw_packet(sip, dst_ip, payload_len=rng.choice([32, 56]))))
+                rcur += rng.uniform(8.0, 15.0)
+        # Normal mid-stream / loopback IPC TCP bursts (syn=0, fin=0, psh+ack)
+        if idx % 3 == 1:
+            lsp = rng.randint(33000, 49000)
+            ldp = rng.randint(33000, 49000)
+            for k in range(rng.randint(8, 25)):
+                pkts.append((t + k * 0.04, build_raw_packet(sip, dst_ip, lsp, ldp, 6, {"psh": True, "ack": True}, rng.randint(60, 240))))
+        # Normal parallel HTTPS browsing (4-10 connections to :443 with DNS :53)
+        for c in range(rng.randint(4, 10)):
+            ct = t + c * 0.25
+            pkts.append((ct, build_raw_packet(sip, dst_ip, 51000 + c, 53, 17, None, 46)))
+            pkts.append((ct + 0.015, build_raw_packet(dst_ip, sip, 53, 51000 + c, 17, None, 120)))
+            pkts.append((ct + 0.02, build_raw_packet(sip, dst_ip, 42000 + c, 443, 6, {"syn": True}, 0)))
+            pkts.append((ct + 0.035, build_raw_packet(dst_ip, sip, 443, 42000 + c, 6, {"syn": True, "ack": True}, 0)))
+            pkts.append((ct + 0.036, build_raw_packet(sip, dst_ip, 42000 + c, 443, 6, {"ack": True}, 0)))
+            pkts.append((ct + 0.04, build_raw_packet(sip, dst_ip, 42000 + c, 443, 6, {"psh": True, "ack": True}, rng.randint(150, 500))))
+            pkts.append((ct + 0.06, build_raw_packet(dst_ip, sip, 443, 42000 + c, 6, {"psh": True, "ack": True}, rng.randint(300, 1300))))
+            pkts.append((ct + 0.12, build_raw_packet(sip, dst_ip, 42000 + c, 443, 6, {"fin": True, "ack": True}, 0)))
+        t += 3.0
+
     # 2. PORT_SCAN (vertical closed-port RST+ACK & half-open SYN scans across varied port sets)
     for idx in range(14 * n_multiplier):
         host_idx += 1
@@ -465,6 +501,7 @@ def main() -> int:
             "learning_rate": 0.08,
             "subsample": 0.85,
             "colsample_bytree": 0.85,
+            "base_score": 0.12,
             "random_state": 42,
             "eval_metric": "logloss",
             "tree_method": "hist",

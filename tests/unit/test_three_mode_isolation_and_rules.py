@@ -475,32 +475,32 @@ def test_explicit_model_selection_r10_default_vs_live_ctx_v1(monkeypatch) -> Non
     monkeypatch.setattr(srv, "PacketCaptureService", DummyCapture)
     monkeypatch.setattr(srv, "LiveLabMonitor", CapturingMonitor)
 
-    # 1. Default live start -> Unified R10 (NO silent switch to live_ctx_v1)
+    # 1. Default live start -> single unified LIVE_CTX_V1 model (18 features)
     sess = srv.LiveSession()
     sess.inference_service = svc
     res_default = sess.start(mode="live", allow_live_fallback=True, max_packets=1)
     assert not res_default.get("error")
-    assert res_default["benchmark"] == "unified"
-    assert res_default["feature_contract"] == "R10"
-    assert res_default["use_live_context"] is False
+    assert res_default["benchmark"] == "live_ctx_v1"
+    assert res_default["feature_contract"] == "LIVE_CTX_V1"
+    assert res_default["use_live_context"] is True
     if sess._thread is not None:
         sess._thread.join(timeout=3.0)
     sess.stop()
     assert len(captured_monitors) >= 1
-    assert captured_monitors[-1]["benchmark"] == "unified"
-    assert captured_monitors[-1]["use_live_context"] is False
+    assert captured_monitors[-1]["benchmark"] == "live_ctx_v1"
+    assert captured_monitors[-1]["use_live_context"] is True
 
-    # 2. Explicit live_ctx_v1 start -> LIVE_CTX_V1 (18 features)
-    res_ctx = sess.start(mode="live", benchmark="live_ctx_v1", allow_live_fallback=True, max_packets=1)
+    # 2. Explicit use_live_context=False or PCAP mode -> Unified R10 (10 features)
+    res_ctx = sess.start(mode="live", use_live_context=False, allow_live_fallback=True, max_packets=1)
     assert not res_ctx.get("error")
-    assert res_ctx["benchmark"] == "live_ctx_v1"
-    assert res_ctx["feature_contract"] == "LIVE_CTX_V1"
-    assert res_ctx["use_live_context"] is True
+    assert res_ctx["benchmark"] == "unified"
+    assert res_ctx["feature_contract"] == "R10"
+    assert res_ctx["use_live_context"] is False
     if sess._thread is not None:
         sess._thread.join(timeout=3.0)
     sess.stop()
-    assert captured_monitors[-1]["benchmark"] == "live_ctx_v1"
-    assert captured_monitors[-1]["use_live_context"] is True
+    assert captured_monitors[-1]["benchmark"] == "unified"
+    assert captured_monitors[-1]["use_live_context"] is False
 
 
 def test_treeshap_matches_prediction_model_and_mode_switch_clears_stale_state() -> None:

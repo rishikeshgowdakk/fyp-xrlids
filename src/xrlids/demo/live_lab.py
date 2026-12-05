@@ -513,7 +513,7 @@ class LiveLabMonitor:
                     or (
                         proto == 1
                         and float(ctx_features.get("src_icmp_pkts_5s", 0.0)) >= 8.0
-                        and float(r10_features.get("flow_packets_per_s", 0.0)) >= 10.0
+                        and float(r10_features.get("flow_packets_per_s", 0.0)) >= 4.5
                     )
                     or (proto == 6 and float(ctx_features.get("src_slow_tcp_sockets_15s", 0.0)) >= 3.0)
                     or (
@@ -554,6 +554,13 @@ class LiveLabMonitor:
             conf = float(inf_res.attack_score)
             rf_score = float(inf_res.rf_score) if inf_res.rf_score is not None else None
             xgb_score = float(inf_res.xgb_score) if inf_res.xgb_score is not None else conf
+            # Mid-stream local loopback IPC (e.g. IDE/browser sockets with syn=0) is never an external attack
+            src_ip_chk = (flow.source_first_ip or flow.key.endpoint_a or "").strip()
+            dst_ip_chk = (flow.dest_first_ip or flow.key.endpoint_b or "").strip()
+            if mode == "live" and src_ip_chk.startswith("127.") and dst_ip_chk.startswith("127.") and flow.syn_count == 0:
+                pred = 0
+                conf = min(conf, 0.05)
+                xgb_score = min(xgb_score, 0.05)
             if r10_xgb_val is None and not (use_combined or self.use_live_context or obs_bench == "live_ctx_v1"):
                 r10_xgb_val = round(xgb_score, 4)
             if live_ctx_xgb_val is None and (self.use_live_context or getattr(inf_res, "benchmark", "") == "live_ctx_v1"):
@@ -626,7 +633,10 @@ class LiveLabMonitor:
                 # Mid-flow ML-only anti-false-alarm gate:
                 # Require stricter threshold OR dual-detector agreement AND consecutive hysteresis hits
                 # (except unanimous high-confidence Champion + Challenger consensus).
-                unanimous_high = bool(conf >= 0.92 and float(rf_score or 0.0) >= 0.65)
+                unanimous_high = bool(
+                    conf >= 0.92
+                    and (rf_score is None or float(rf_score) >= 0.65)
+                )
                 strong_partial = bool(
                     conf >= self.partial_alert_threshold
                     or (conf >= self.alert_threshold and float(rf_score or 0.0) >= self.alert_threshold)

@@ -732,16 +732,17 @@
     }
 
     .shap-feat-name {
-      width: 140px;
-      font-family: var(--font-mono);
-      color: var(--text-muted);
+      width: 155px;
+      font-family: var(--font-sans);
+      font-weight: 500;
+      color: var(--text-secondary);
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
 
     .shap-feat-val {
-      width: 55px;
+      width: 72px;
       font-family: var(--font-mono);
       color: var(--text-dim);
       text-align: right;
@@ -751,10 +752,28 @@
       flex: 1;
       height: 14px;
       background: var(--bg-subtle);
-      border-radius: 2px;
+      border-radius: 3px;
       position: relative;
       display: flex;
       align-items: center;
+      overflow: hidden;
+    }
+
+    .shap-bar-half {
+      width: 50%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+    }
+
+    .shap-bar-center-line {
+      position: absolute;
+      left: 50%;
+      top: 0;
+      bottom: 0;
+      width: 1px;
+      background: var(--border-strong);
+      z-index: 2;
     }
 
     .shap-bar-fill-pos {
@@ -952,6 +971,21 @@
   </div>
 
   <!-- Scientific Benchmarks Strip -->
+  <div class="benchmark-strip">
+    <div class="bench-pill">
+      <span>Combined Test:</span>
+      <strong id="bench-unified-combined">98.14% Acc</strong>
+    </div>
+    <div class="bench-pill">
+      <span>CIC-IDS2017 Test:</span>
+      <strong id="bench-unified-cic">97.75% Acc</strong>
+    </div>
+    <div class="bench-pill">
+      <span>CSE-CIC-IDS2018 Test:</span>
+      <strong id="bench-unified-cse">98.23% Acc</strong>
+    </div>
+  </div>
+
   <!-- Architecture Collapsible Hero Banner (collapsed by default for instant live view) -->
   <div class="arch-panel">
     <div class="arch-header" onclick="toggleArch()">
@@ -1097,7 +1131,6 @@
       <select id="select-engine" class="select-control" style="min-width: 215px;" onchange="onEngineChange()">
         <option value="hybrid" selected>Hybrid (XGBoost + Rules)</option>
         <option value="ml_only">ML Only (XGBoost)</option>
-        <option value="rules_only">Rules Only (Deterministic)</option>
       </select>
     </div>
   </div>
