@@ -121,9 +121,21 @@ def test_unified_inference_service_r78_champion():
     assert res.inference_source == "XGBOOST"
     assert res.xgb_score is not None
     assert 0.0 <= res.xgb_score <= 1.0
-    assert 0.0 <= res.rf_score <= 1.0
+    assert res.rf_score is None
     assert res.xgb_model_id == "xgboost_cicids2017_r78.json"
-    assert res.rf_model_id == "random_forest_cicids2017_r78.joblib"
+    assert res.rf_model_id is None
+
+    rf_res = service.infer(
+        features=r78_features,
+        session_key="r78_session_rf",
+        benchmark="cicids2017",
+        contract="R78",
+        primary_detector="random_forest",
+    )
+    assert rf_res.feature_contract == "R78"
+    assert rf_res.inference_source == "RANDOM_FOREST"
+    assert rf_res.rf_score is not None and 0.0 <= rf_res.rf_score <= 1.0
+    assert rf_res.rf_model_id == "random_forest_cicids2017_r78.joblib"
 
     mgr = ModelManager(feature_contract="R78", dataset="cicids2017")
     flow_res = mgr.predict_flow(r78_features, flow_id="r78-flow-1")

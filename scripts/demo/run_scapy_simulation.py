@@ -192,7 +192,8 @@ def main() -> int:
         proto = "TCP" if fl.key.protocol == 6 else ("UDP" if fl.key.protocol == 17 else f"PROTO_{fl.key.protocol}")
         print(f"\n  Flow #{idx}: [{proto}] {fl.source_first_ip}:{fl.source_first_port} -> {fl.dest_first_ip}:{fl.dest_first_port}")
         print(f"    Packets: {fl.packet_count} | Duration: {fl.duration_ms:.1f} ms | Bytes: {fl.total_bytes}")
-        print(f"    Result: {'[ATTACK]' if is_attack else '[BENIGN]'} | Score: {inf_res.attack_score:.4f} (RF: {inf_res.rf_score:.4f})")
+        rf_txt = f"{inf_res.rf_score:.4f}" if inf_res.rf_score is not None else "N/A"
+        print(f"    Result: {'[ATTACK]' if is_attack else '[BENIGN]'} | Score: {inf_res.attack_score:.4f} (RF: {rf_txt})")
         print(f"    Source: {inf_res.inference_source} (Infer Time: {t_inf_ms:.2f} ms)")
         if rule_matches:
             print(f"    Rule Triggers: {', '.join(r.rule_id for r in rule_matches)}")

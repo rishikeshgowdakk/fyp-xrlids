@@ -202,8 +202,12 @@ def test_live_pipeline_runner_with_unified_inference_service():
 
     report = runner.run()
     assert report["flows_processed"] == 1
+    assert report["auditor_summary"]["inference_failures"] == 0
     assert len(runner.auditor.audit_cards) == 1
     card = runner.auditor.audit_cards[0]
     assert card.inference_source in ("XGBOOST", "RANDOM_FOREST")
-    assert card.rf_score is not None
+    if card.inference_source == "RANDOM_FOREST":
+        assert card.rf_score is not None
+    else:
+        assert card.rf_score is None or 0.0 <= card.rf_score <= 1.0
     assert 0.0 <= card.threat_score <= 1.0

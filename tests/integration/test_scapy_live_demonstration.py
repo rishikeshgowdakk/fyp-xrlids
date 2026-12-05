@@ -182,9 +182,19 @@ def test_rf_inference_genuine():
 
     assert res.prediction in (0, 1)
     assert 0.0 <= res.attack_score <= 1.0
-    assert 0.0 <= res.rf_score <= 1.0
     assert res.xgb_score is not None and 0.0 <= res.xgb_score <= 1.0
-    assert res.inference_source in ("XGBOOST", "RANDOM_FOREST")
+    assert res.inference_source == "XGBOOST"
+    assert res.rf_score is None
+
+    rf_res = DEFAULT_INFERENCE_SERVICE.infer(
+        features,
+        session_key="test_session_rf",
+        benchmark="cicids2017",
+        primary_detector="random_forest",
+    )
+    assert rf_res.prediction in (0, 1)
+    assert rf_res.inference_source == "RANDOM_FOREST"
+    assert rf_res.rf_score is not None and 0.0 <= rf_res.rf_score <= 1.0
 
 
 # 9. Deterministic rule detection

@@ -40,7 +40,7 @@ class UnifiedInferenceResult:
     prediction: int  # 0 = Benign, 1 = Attack
     prediction_label: str  # "BENIGN" or "ATTACK"
     attack_score: float  # Operational attack probability used for decision
-    rf_score: float | None = None  # P_RF(ATTACK)
+    rf_score: float | None = None  # P_RF(ATTACK) (only evaluated when primary_detector != xgboost or XGB fallback)
     lstm_score: float | None = None  # Decommissioned (always None)
     fusion_score: float | None = None  # Decommissioned (always None)
     xgb_score: float | None = None  # P_XGB(ATTACK)
@@ -313,30 +313,35 @@ class UnifiedInferenceService:
         except Exception as exc:
             logger.debug("XGBoost inference bypassed for %s (%s): %s", bench_key, contract, exc)
 
-        # 2. Random Forest Inference (evaluated alongside XGBoost for challenger provenance & audit)
-        rf_score: float = 0.0
-        inner_rf = rf_detector.model if hasattr(rf_detector, "model") else rf_detector
-        if hasattr(inner_rf, "predict_proba"):
-            probs = inner_rf.predict_proba(scaled_2d)
-            if probs.ndim == 2 and probs.shape[1] >= 2:
-                classes = getattr(inner_rf, "classes_", np.array([0, 1]))
-                for idx, c in enumerate(classes):
-                    if c == 1:
-                        rf_score = float(probs[0, idx])
-                        break
-            else:
-                rf_score = float(np.ravel(probs)[0])
-        elif hasattr(rf_detector, "predict_proba"):
-            if scaled_df is None:
-                scaled_df = pd.DataFrame(scaled_2d, columns=expected_cols)
-            rf_score = float(np.ravel(rf_detector.predict_proba(scaled_df))[0])
+        # 2. Random Forest Inference (skipped when XGBoost is primary and available)
+        rf_score: float | None = None
+        if primary_detector.lower() not in ("xgboost", "xgb") or xgb_score is None:
+            inner_rf = rf_detector.model if hasattr(rf_detector, "model") else rf_detector
+            rf_val = 0.0
+            if hasattr(inner_rf, "predict_proba"):
+                probs = inner_rf.predict_proba(scaled_2d)
+                if probs.ndim == 2 and probs.shape[1] >= 2:
+                    classes = getattr(inner_rf, "classes_", np.array([0, 1]))
+                    for idx, c in enumerate(classes):
+                        if c == 1:
+                            rf_val = float(probs[0, idx])
+                            break
+                else:
+                    rf_val = float(np.ravel(probs)[0])
+            elif hasattr(rf_detector, "predict_proba"):
+                if scaled_df is None:
+                    scaled_df = pd.DataFrame(scaled_2d, columns=expected_cols)
+                rf_val = float(np.ravel(rf_detector.predict_proba(scaled_df))[0])
+            rf_score = rf_val
+        else:
+            rf_model_id = None
 
         # Operational decision selection
         if primary_detector.lower() in ("xgboost", "xgb") and xgb_score is not None:
             final_score = xgb_score
             inference_source = "XGBOOST"
         else:
-            final_score = rf_score
+            final_score = rf_score if rf_score is not None else 0.0
             inference_source = "RANDOM_FOREST"
 
         pred_class = 1 if final_score >= threshold else 0
@@ -353,7 +358,7 @@ class UnifiedInferenceService:
             prediction=pred_class,
             prediction_label=pred_label,
             attack_score=round(final_score, 4),
-            rf_score=round(rf_score, 4),
+            rf_score=round(rf_score, 4) if rf_score is not None else None,
             lstm_score=None,
             fusion_score=None,
             xgb_score=round(xgb_score, 4) if xgb_score is not None else None,
